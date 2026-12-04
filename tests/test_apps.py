@@ -6,6 +6,7 @@ import os
 import stat
 import sys
 import tempfile
+from unittest.mock import mock_open, patch
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SRC = os.path.join(HERE, "..", "bin", "browser-picker-apps")
@@ -970,6 +971,30 @@ reg_custom_only = bpapps.build_registry(
 )
 custom_only_labels = [lbl for lbl, _k, _s in bpapps.list_apps(reg_custom_only)]
 check("T3 Code" not in custom_only_labels and "Custom Reader" in custom_only_labels, "enable_auto=False keeps custom only")
+
+# AppImages need an extraction launch when the caller cannot use setuid FUSE helpers.
+appimage_header = b"\x7fELF\x02\x01\x01\x00AI\x02"
+for restricted, header, expected in (
+    (1, appimage_header, True),
+    (0, appimage_header, False),
+    (1, b"#!/bin/sh\n", False),
+):
+    argv = ["test-app", "t3code://threads/env/thread"]
+    with (
+        patch.object(bpapps, "open", create=True, side_effect=[
+            mock_open(read_data=f"Name:\ttest\nNoNewPrivs:\t{restricted}\n").return_value,
+            mock_open(read_data=header).return_value,
+        ]),
+        patch.object(bpapps.shutil, "which", return_value="/test/test-app"),
+        patch.object(bpapps.subprocess, "Popen") as popen,
+    ):
+        bpapps.launch_argv(argv)
+    env = popen.call_args.kwargs["env"]
+    check(popen.call_args.args == (argv,), "AppImage launch keeps the URL and executable")
+    check(
+        env == ({**os.environ, "APPIMAGE_EXTRACT_AND_RUN": "1"} if expected else None),
+        f"AppImage extraction for NoNewPrivs={restricted} and header {header!r}",
+    )
 
 if fails:
     print("FAILED:")
