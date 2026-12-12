@@ -3,6 +3,8 @@
   "id": "browser-better-default",
   "name": "Browser Better Default",
   "version": "2.0.0",
+  "author": "dataforxyz",
+  "license": "MIT",
   "homepage": "https://github.com/dataforxyz/browser-better-default",
   "description": "Choose which browser profile or app opens a link.",
   "kinds": ["bar-widget", "panel"],

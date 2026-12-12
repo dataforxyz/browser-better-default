@@ -24,7 +24,7 @@ migrate_load_extension() {
   for conf in "$HOME"/.config/*-flags.conf; do
     [ -f "$conf" ] || continue
     python3 - "$conf" "$OLD_EXTDIR" "$EXTDIR" <<'PY'
-import re, sys
+import os, re, shutil, sys, tempfile
 path, old, new = sys.argv[1:]
 with open(path) as f:
     text = f.read()
@@ -44,8 +44,21 @@ updated = "".join(
     for line in text.splitlines(keepends=True)
 )
 if updated != text:
-    with open(path, "w") as f:
-        f.write(updated)
+    # Swap in a complete copy beside the real file (through any symlink), so an
+    # interrupted write never leaves the browser's flags half-written.
+    real = os.path.realpath(path)
+    # Respect a read-only flags file: fail as a direct write would.
+    with open(real, "r+"):
+        pass
+    fd, tmp = tempfile.mkstemp(dir=os.path.dirname(real), prefix=".browser-picker-flags.")
+    try:
+        with os.fdopen(fd, "w") as f:
+            f.write(updated)
+        shutil.copymode(real, tmp)
+        os.replace(tmp, real)
+    except BaseException:
+        os.unlink(tmp)
+        raise
     print(f"  moved the bridge extension path in {path}")
 PY
   done
