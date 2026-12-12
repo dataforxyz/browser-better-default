@@ -167,6 +167,47 @@ default. Restore automation that wants the bridge can run `./install.sh --with-b
 set `BROWSER_PICKER_INSTALL_BRIDGE=1`. See
 [docs/BRIDGE.md](docs/BRIDGE.md) before opting into that extra step.
 
+### Uninstall
+
+First hand links back to a real browser, then remove the plugin and the files
+the installer added outside it:
+
+```sh
+# choose your real browser .desktop file first
+xdg-settings set default-web-browser chromium.desktop
+xdg-mime default chromium.desktop x-scheme-handler/http x-scheme-handler/https
+# and your mail client for mailto links (Evolution here), since the installer took those too
+xdg-mime default org.gnome.Evolution.desktop x-scheme-handler/mailto
+
+# Omarchy plugin install (skip for a manual install, then delete your clone)
+omarchy plugin remove browser-better-default
+
+rm -f ~/.local/bin/browser-picker \
+      ~/.local/bin/browser-picker-apps \
+      ~/.local/bin/browser-picker-rules \
+      ~/.local/bin/browser-picker-recommend \
+      ~/.local/bin/browser-picker-profiles \
+      ~/.local/bin/browser-picker-menu-select \
+      ~/.local/bin/browser-picker-host \
+      ~/.local/share/applications/browser-picker.desktop \
+      ~/.local/share/applications/browser-picker-rules.desktop \
+      "${XDG_DATA_HOME:-$HOME/.local/share}/icons/hicolor/192x192/apps/browser-better-default.png" \
+      ~/.config/omarchy/icons/papercraft/browser-better-default.svg.tpl \
+      ~/.config/omarchy/icons/arcade/browser-better-default.svg.tpl
+command -v omarchy-theme-set-icons >/dev/null && omarchy-theme-set-icons  # drops the themed icon
+
+# optional: remove your rules/history too
+rm -rf "${XDG_CONFIG_HOME:-$HOME/.config}/browser-picker" ~/.cache/browser-picker
+```
+
+Browser profile shortcuts added from **Settings → Sync now** are ordinary launcher
+entries; delete the ones you no longer want from `~/.local/share/applications/`.
+
+If you installed the optional bridge, also remove the extension path from any
+`~/.config/*-flags.conf` `--load-extension=` entries and delete
+`NativeMessagingHosts/com.dataforxyz.browser_picker.json` from Chromium-family config dirs
+where the bridge installer wrote it.
+
 ### Requirements
 
 - On Omarchy Quattro, the included shell provides `omarchy-menu-select`; the installer
@@ -223,7 +264,7 @@ All three are read fresh on every link click — no daemon, no restart.
 
 See **[docs/CONFIGURATION.md](docs/CONFIGURATION.md)** for the full reference: pattern
 syntax (plain / glob / `regex:` / catch-all), the editor, profile detection, menu selection,
-uninstall/revert steps, and troubleshooting.
+and troubleshooting. Removal steps are under [Uninstall](#uninstall).
 
 ## How it works
 
