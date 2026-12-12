@@ -99,7 +99,8 @@ fi
 
 # An installed web-app bridge keeps loading after the extension moved to
 # extension/chromium/, so Refresh launchers repairs it too.
-"$REPO/extension/install-bridge.sh" --migrate-only
+"$REPO/extension/install-bridge.sh" --migrate-only ||
+  echo "Could not update the web-app bridge path in a browser flags file; rerun the bridge installer." >&2
 
 # Seed config from examples without clobbering an existing setup.
 [ -f "$CFG/browsers.conf" ] || cp "$REPO/config/browsers.conf.example" "$CFG/browsers.conf"
