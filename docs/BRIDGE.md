@@ -18,7 +18,7 @@ directories. It adds the extension to `--load-extension` in
 Restart the browser and web apps. On builds and launchers that support these flags files
 (such as Omarchy Chromium), the extension loads automatically. In Google Chrome or other
 builds that ignore the flag, enable **Developer mode** at `chrome://extensions` and choose
-**Load unpacked** with the `extension/` directory in each relevant browser profile.
+**Load unpacked** with the `extension/chromium/` directory in each relevant browser profile.
 Use one loading method per profile. After creating new web-app data directories, rerun
 the bridge installer if the browser cannot find the host.
 

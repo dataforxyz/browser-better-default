@@ -117,7 +117,8 @@ If you use the optional [Chromium web-app bridge](docs/BRIDGE.md), set it up fro
 `~/.config/omarchy/plugins/browser-better-default` so it follows that checkout
 too. When migrating an existing bridge, replace its old extension path in the
 browser flags (or in the unpacked extension settings) with the plugin checkout's
-`extension/` path, then restart the browser.
+`extension/chromium/` path, then restart the browser. **Refresh launchers** also
+repoints a bridge that still loads the checkout's older `extension/` path.
 
 ### Manual install
 
