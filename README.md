@@ -155,6 +155,10 @@ Core install only touches user-level files:
 
 - `~/.local/bin/browser-picker*` symlinks (replaces same-name files/symlinks)
 - `~/.local/share/applications/browser-picker*.desktop` (regenerated on each install)
+- `~/.local/share/icons/hicolor/192x192/apps/browser-better-default.png` symlink (the fallback icon)
+- On Omarchy, `~/.config/omarchy/icons/{papercraft,arcade}/browser-better-default.svg.tpl`
+  symlinks, so the app icon is drawn in the current icon set and theme colors and
+  follows theme and `omarchy icons set` switches
 - `~/.config/browser-picker/{browsers.conf,rules.conf,apps.conf}` if missing
 - XDG default handlers for `http`, `https`, and `mailto`
 

@@ -76,6 +76,27 @@ for d in browser-picker browser-picker-rules; do
 done
 update-desktop-database "$APPS" 2>/dev/null || true
 
+# Icon. A fixed PNG sits in hicolor's 192x192 dir, which no usual icon size
+# matches exactly, and launchers prefer an SVG of the same name, so it only
+# shows when nothing better is there. Omarchy's
+# icon sets are keyed by Icon= name: the templates under icons/<set>/ go into
+# the user's layer of each set, and Omarchy draws the current one in the
+# theme's colors and links it into hicolor's scalable dir, which wins.
+ICON_NAME=browser-better-default
+ICON_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/icons/hicolor/192x192/apps"
+mkdir -p "$ICON_DIR"
+ln -sf "$REPO/icons/$ICON_NAME.png" "$ICON_DIR/$ICON_NAME.png"
+if command -v omarchy-theme-set-icons >/dev/null 2>&1; then
+  # omarchy-theme-set-icons reads $HOME/.config, whatever XDG_CONFIG_HOME says.
+  OMARCHY_ICON_SETS="$HOME/.config/omarchy/icons"
+  for template in "$REPO"/icons/*/"$ICON_NAME.svg.tpl"; do
+    set_dir="$OMARCHY_ICON_SETS/$(basename "$(dirname "$template")")"
+    mkdir -p "$set_dir"
+    ln -sf "$template" "$set_dir/$ICON_NAME.svg.tpl"
+  done
+  omarchy-theme-set-icons >/dev/null 2>&1 || true
+fi
+
 # Seed config from examples without clobbering an existing setup.
 [ -f "$CFG/browsers.conf" ] || cp "$REPO/config/browsers.conf.example" "$CFG/browsers.conf"
 [ -f "$CFG/rules.conf" ]    || cp "$REPO/config/rules.conf.example"    "$CFG/rules.conf"
