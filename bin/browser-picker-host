@@ -40,13 +40,17 @@ def launch(url):
     )
     if not picker:
         raise FileNotFoundError("browser-picker")
-    subprocess.Popen(
-        [os.fspath(picker), url],
-        stdin=subprocess.DEVNULL,
+    # The URL goes over stdin rather than argv, so it isn't visible in the
+    # process list while the picker's menu waits for a choice.
+    proc = subprocess.Popen(
+        [os.fspath(picker), "--url-stdin"],
+        stdin=subprocess.PIPE,
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
         start_new_session=True,
     )
+    with proc.stdin:
+        proc.stdin.write(url.encode("utf-8") + b"\n")
 
 
 def main():

@@ -271,4 +271,14 @@ grep -Fxq '⭐  Always open Zoom meetings in Zoom (rule)' "$MENU_SEEN"
 grep -Fq 'BROWSER:-P action-name ' "$LOG"
 [ ! -s "$XDG_CONFIG_HOME/browser-picker/rules.conf" ]
 
+# The bridge's --url-stdin handoff opens the link without putting it on the
+# picker's command line, which the menu records while it waits.
+: > "$LOG"
+STDIN_URL="https://stdin.example.invalid/path?token=private"
+export BROWSER_PICKER_MENU="tr '\\0' ' ' < /proc/\$PPID/cmdline > '$TMP/picker_cmdline'; cat >/dev/null; printf '%s\n' 'Firefox — default'"
+printf '%s\n' "$STDIN_URL" | "$ROOT/bin/browser-picker" --url-stdin
+grep -Fq "BROWSER:-P default $STDIN_URL" "$LOG" || { echo "FAIL: stdin URL not opened" >&2; exit 1; }
+grep -Fq -- "--url-stdin" "$TMP/picker_cmdline" || { echo "FAIL: menu did not see the picker" >&2; exit 1; }
+! grep -Fq "stdin.example.invalid" "$TMP/picker_cmdline" || { echo "FAIL: URL on picker command line" >&2; exit 1; }
+
 echo "test_picker_apps.sh: all passed"
