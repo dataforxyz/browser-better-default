@@ -6,6 +6,7 @@ from pathlib import Path
 import struct
 import subprocess
 import tempfile
+import time
 
 HOST = Path(__file__).resolve().parents[1] / "bin/browser-picker-host"
 HEADER = struct.Struct("=I")
@@ -27,7 +28,7 @@ def frame(message):
 with tempfile.TemporaryDirectory() as temp:
     picker = Path(temp) / "browser-picker"
     # Starting this file succeeds only while its interpreter exists.
-    picker.write_text("#!/bin/sh\nexit 0\n")
+    picker.write_text("#!/bin/sh\ncat >/dev/null\n")
     picker.chmod(0o700)
     env = {**os.environ, "PATH": f"{temp}:/usr/bin:/bin"}
     url = "https://example.test/path"
@@ -40,6 +41,19 @@ with tempfile.TemporaryDirectory() as temp:
     ):
         assert request(data, env) == {"ok": False}
 
-    assert request(frame({"url": url}), env) == {"ok": True}
+    # The URL reaches the picker on stdin, never in its arguments.
+    seen = Path(temp) / "seen"
+    picker.write_text(
+        f"#!/bin/sh\nprintf '%s\\n' \"$@\" > '{seen}.args'\ncat > '{seen}.tmp'\nmv '{seen}.tmp' '{seen}.stdin'\n"
+    )
+    secret = "https://example.test/path?token=private#fragment"
+    assert request(frame({"url": secret}), env) == {"ok": True}
+    for _ in range(100):
+        if Path(f"{seen}.stdin").exists():
+            break
+        time.sleep(0.05)
+    assert Path(f"{seen}.stdin").read_text() == secret + "\n"
+    assert Path(f"{seen}.args").read_text() == "--url-stdin\n"
+
     picker.write_text("#!/nonexistent/browser-picker-interpreter\n")
     assert request(frame({"url": url}), env) == {"ok": False}

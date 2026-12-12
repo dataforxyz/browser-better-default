@@ -355,5 +355,12 @@ main() {
 
 # Run main only when executed directly; sourcing (e.g. tests) just loads the functions.
 if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
+  # The web-app bridge hands the link over on stdin, so it stays off this
+  # process's command line while the menu waits.
+  if [ "${1:-}" = "--url-stdin" ]; then
+    IFS= read -r stdin_url || true
+    exec </dev/null
+    set -- "$stdin_url"
+  fi
   main "$@"
 fi

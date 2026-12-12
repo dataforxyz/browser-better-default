@@ -242,7 +242,7 @@ before. Review the pattern and destination before adding a suggestion. With
 
 Open **Settings → Run recommended setup** any time:
 
-![Set up link handling with separate actions for desktop links and links inside web apps](assets/setup.png)
+![Set up link handling with separate actions for desktop links and links inside web apps](assets/first-run.png)
 
 1. **Set up link handling** makes Browser Picker the system handler for web
    and email links. Install the [web app bridge](docs/BRIDGE.md) here if you
