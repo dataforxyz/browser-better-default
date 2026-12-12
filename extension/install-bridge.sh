@@ -10,9 +10,51 @@
 set -euo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-EXTDIR="$REPO/extension"
+EXTDIR="$REPO/extension/chromium"
+# The unpacked extension used to sit directly in extension/. It moved down a
+# level so the Omarchy plugin marketplace sees a single top-level manifest.json.
+OLD_EXTDIR="$REPO/extension"
 BIN="$HOME/.local/bin"
 HOST_NAME="com.dataforxyz.browser_picker"
+
+# Repoint browser flags files that still load the old extension dir. Only that
+# exact --load-extension entry changes; the pinned key keeps the extension ID.
+migrate_load_extension() {
+  local conf
+  for conf in "$HOME"/.config/*-flags.conf; do
+    [ -f "$conf" ] || continue
+    python3 - "$conf" "$OLD_EXTDIR" "$EXTDIR" <<'PY'
+import re, sys
+path, old, new = sys.argv[1:]
+with open(path) as f:
+    text = f.read()
+def repoint(match):
+    entries = match.group(2).split(",")
+    if old not in entries:
+        return match.group(0)
+    kept = []
+    for entry in entries:
+        entry = new if entry == old else entry
+        if entry != new or new not in kept:
+            kept.append(entry)
+    return match.group(1) + "--load-extension=" + ",".join(kept)
+flag = re.compile(r"(^|\s)--load-extension=(\S+)")
+updated = "".join(
+    line if line.lstrip().startswith("#") else flag.sub(repoint, line)
+    for line in text.splitlines(keepends=True)
+)
+if updated != text:
+    with open(path, "w") as f:
+        f.write(updated)
+    print(f"  moved the bridge extension path in {path}")
+PY
+  done
+}
+
+if [ "${1:-}" = "--migrate-only" ]; then
+  migrate_load_extension
+  exit 0
+fi
 
 mkdir -p "$BIN"
 ln -sf "$REPO/bin/browser-picker-host" "$BIN/browser-picker-host"
@@ -97,6 +139,7 @@ ensure_load_extension() {  # <flags-file>
 }
 
 echo "Enabling auto-load via browser flags files:"
+migrate_load_extension
 ensure_load_extension "$HOME/.config/chromium-flags.conf"   # primary (plain chromium)
 # Also extend any other browser flags file that already manages --load-extension (e.g.
 # omarchy's brave setup), so those browsers pick the bridge up too.

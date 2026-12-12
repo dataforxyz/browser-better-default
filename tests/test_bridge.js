@@ -1,5 +1,5 @@
 const assert = require("node:assert/strict");
-const manifest = require("../extension/manifest.json");
+const manifest = require("../extension/chromium/manifest.json");
 
 let navigate;
 let source;
@@ -28,7 +28,7 @@ global.chrome = {
     },
   },
 };
-require("../extension/background.js");
+require("../extension/chromium/background.js");
 
 async function test() {
   assert.deepEqual(manifest.permissions, ["webNavigation", "nativeMessaging"]);

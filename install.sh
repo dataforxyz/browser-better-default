@@ -97,6 +97,10 @@ if command -v omarchy-theme-set-icons >/dev/null 2>&1; then
   omarchy-theme-set-icons >/dev/null 2>&1 || true
 fi
 
+# An installed web-app bridge keeps loading after the extension moved to
+# extension/chromium/, so Refresh launchers repairs it too.
+"$REPO/extension/install-bridge.sh" --migrate-only
+
 # Seed config from examples without clobbering an existing setup.
 [ -f "$CFG/browsers.conf" ] || cp "$REPO/config/browsers.conf.example" "$CFG/browsers.conf"
 [ -f "$CFG/rules.conf" ]    || cp "$REPO/config/rules.conf.example"    "$CFG/rules.conf"
