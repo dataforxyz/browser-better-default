@@ -198,32 +198,7 @@ xdg-mime default chromium.desktop x-scheme-handler/http x-scheme-handler/https
 
 ## Uninstall / revert
 
-There is no system-wide install. To remove browser-picker:
-
-```sh
-# choose your real browser .desktop file first
-xdg-settings set default-web-browser chromium.desktop
-xdg-mime default chromium.desktop x-scheme-handler/http x-scheme-handler/https
-xdg-mime default org.gnome.Evolution.desktop x-scheme-handler/mailto  # optional mailto example
-
-rm -f ~/.local/bin/browser-picker \
-      ~/.local/bin/browser-picker-apps \
-      ~/.local/bin/browser-picker-rules \
-      ~/.local/bin/browser-picker-recommend \
-      ~/.local/bin/browser-picker-profiles \
-      ~/.local/bin/browser-picker-menu-select \
-      ~/.local/bin/browser-picker-host \
-      ~/.local/share/applications/browser-picker.desktop \
-      ~/.local/share/applications/browser-picker-rules.desktop
-
-# optional: remove your rules/history too
-rm -rf ~/.config/browser-picker ~/.cache/browser-picker
-```
-
-If you installed the optional bridge, also remove the extension path from any
-`~/.config/*-flags.conf` `--load-extension=` entries and delete
-`NativeMessagingHosts/com.dataforxyz.browser_picker.json` from Chromium-family config dirs
-where the bridge installer wrote it.
+See [Uninstall](../README.md#uninstall) in the README.
 
 ## Troubleshooting
 
