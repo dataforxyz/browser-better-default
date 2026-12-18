@@ -6,6 +6,7 @@ import Quickshell.Io
 import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
+import "preferences"
 
 Item {
     id: root
@@ -3223,6 +3224,16 @@ Item {
                 width: settingsScroll.width - (settingsScrollBar.visible ? settingsScrollBar.width + Style.spacing.sm : 0)
                 spacing: Style.spacing.md
                 // Settings
+                Commons.Translations { id: strings; directory: Qt.resolvedUrl("i18n") }
+
+                Toggle {
+                    Layout.fillWidth: true
+                    label: strings.t("showBarIcon")
+                    description: strings.t("barIconDescription")
+                    checked: BarPreferences.showBarIcon
+                    onClicked: BarPreferences.showBarIcon = !BarPreferences.showBarIcon
+                }
+
                 Toggle {
                     visible: root.activeTab === "settings"
                     Layout.fillWidth: true
