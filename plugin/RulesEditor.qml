@@ -3640,13 +3640,10 @@ Item {
             try {
                 const result = JSON.parse(webappProfileOutput.text);
                 if (result.pinned) {
-                    webappProfilesPopup.apps = webappProfilesPopup.apps.filter(app => app.id !== result.pinned);
-                    webappProfilesPopup.message = "Saved the profile to this web app shortcut.";
+                    webappProfilesPopup.saved(result);
                 } else {
                     webappProfilesPopup.apps = result.apps;
-                    webappProfilesPopup.message = result.apps.length
-                        ? "Choose a profile for each launcher you want to pin."
-                        : "No shortcuts need pinning among the web apps this scan supports.";
+                    webappProfilesPopup.message = "";
                 }
             } catch (error) {
                 webappProfilesPopup.message = "Could not read the web app profile scan.";
@@ -3659,13 +3656,36 @@ Item {
         closePolicy: Controls.Popup.CloseOnEscape
         property bool guided: false
         property var apps: []
+        property bool showAll: false
+        property var choices: ({})
+        readonly property var visibleApps: showAll ? apps : apps.filter(app => !app.profile)
+        onOpened: {
+            choices = {};
+            showAll = false;
+        }
+        function choose(app, profile) {
+            const next = Object.assign({}, choices);
+            next[app.id] = { revision: app.revision, profile: profile };
+            choices = next;
+        }
+        function selectedProfile(app) {
+            const choice = choices[app.id];
+            return choice && choice.revision === app.revision
+                && app.profiles.some(option => option.value === choice.profile)
+                ? choice.profile : app.profile;
+        }
+        function saved(result) {
+            apps = apps.map(app => app.id === result.pinned
+                ? Object.assign({}, app, { profile: result.profile, revision: result.revision }) : app);
+            message = visibleApps.length ? "Profile saved." : "All supported web apps are pinned.";
+        }
         property string message: ""
         function scan() {
             if (webappProfileWorker.running)
                 return;
             apps = [];
             message = "Checking web app launchers…";
-            webappProfileWorker.command = [root.editorBackend, "scan-webapp-profiles"];
+            webappProfileWorker.command = [root.editorBackend, "scan-webapp-profiles", "--all"];
             webappProfileWorker.running = true;
         }
         function pin(app, profile) {
@@ -3698,7 +3718,7 @@ Item {
             }
             Text {
                 Layout.fillWidth: true
-                text: "By default if you have multiple chrome profiles in omarchy webapps will just open \"random\" profiles each time you open that web app based on what profile you had open last. Keep an Omarchy web app in the browser profile that has the right account."
+                text: "Omarchy web apps can open in the last browser profile you used. Pin each app to the profile with the right account."
                 textFormat: Text.PlainText
                 wrapMode: Text.Wrap
                 color: root.foreground
@@ -3716,7 +3736,10 @@ Item {
 
             Text {
                 Layout.fillWidth: true
-                text: webappProfilesPopup.message
+                text: webappProfilesPopup.message || (webappProfilesPopup.visibleApps.length
+                    ? "Choose a profile, then pin each app you want to update."
+                    : webappProfilesPopup.apps.length ? "All supported web apps are pinned."
+                    : "No supported web apps found.")
                 maximumLineCount: 3
                 elide: Text.ElideRight
                 textFormat: Text.PlainText
@@ -3732,7 +3755,7 @@ Item {
                 Layout.minimumHeight: 0
                 clip: true
                 spacing: Style.spacing.sm
-                model: webappProfilesPopup.apps
+                model: webappProfilesPopup.visibleApps
                 Controls.ScrollBar.vertical: Controls.ScrollBar { id: webappProfileScroll }
                 delegate: RowLayout {
                     id: webappProfileRow
@@ -3754,14 +3777,15 @@ Item {
                         placeholderText: "Choose profile"
                         tooltipText: "Choose the browser profile this web app should always use"
                         enabled: !webappProfileWorker.running
-                        onPicked: val => value = val
+                        value: webappProfilesPopup.selectedProfile(webappProfileRow.modelData)
+                        onPicked: val => webappProfilesPopup.choose(webappProfileRow.modelData, val)
                     }
                     Button {
                         text: "Pin profile"
                         tooltipText: "Update this shortcut to always launch in the selected profile"
                         bordered: true
                         focusable: true
-                        enabled: webappProfilePicker.value !== "" && !webappProfileWorker.running
+                        enabled: webappProfilePicker.value !== "" && webappProfilePicker.value !== webappProfileRow.modelData.profile && !webappProfileWorker.running
                         onClicked: webappProfilesPopup.pin(webappProfileRow.modelData, webappProfilePicker.value)
                     }
                 }
@@ -3769,6 +3793,16 @@ Item {
             PanelSeparator { Layout.fillWidth: true; foreground: root.foreground }
             RowLayout {
                 Layout.fillWidth: true
+                Button {
+                    visible: webappProfilesPopup.apps.some(app => !!app.profile)
+                    text: webappProfilesPopup.showAll ? "Unpinned only" : "Show all"
+                    focusable: true
+                    enabled: !webappProfileWorker.running
+                    onClicked: {
+                        webappProfilesPopup.showAll = !webappProfilesPopup.showAll;
+                        webappProfilesPopup.message = "";
+                    }
+                }
                 Item { Layout.fillWidth: true }
                 Button {
                     text: "Scan again"
@@ -3783,6 +3817,15 @@ Item {
                     tooltipText: "Return to optional setup"
                     focusable: true
                     onClicked: webappProfilesPopup.close()
+                }
+                Button {
+                    text: webappProfilesPopup.guided ? "Finish setup" : "Done"
+                    tooltipText: "Close without saving unpinned choices"
+                    enabled: !webappProfileWorker.running
+                    selected: true
+                    bordered: true
+                    focusable: true
+                    onClicked: webappProfilesPopup.guided ? root.finishRecommendedSetup() : webappProfilesPopup.close()
                 }
             }
         }
@@ -4026,7 +4069,7 @@ Item {
                         Layout.fillWidth: true
                         visible: systemSetupPopup.extras
                         title: "Web app profiles"
-                        description: "By default if you have multiple chrome profiles in omarchy webapps will just open \"random\" profiles each time you open that web app based on what profile you had open last. Keep an Omarchy web app in the browser profile that has the right account."
+                        description: "Omarchy web apps can open in the last browser profile you used. Pin each app to the profile with the right account."
                         actionText: "Review profiles"
                         onActivated: {
                             webappProfilesPopup.guided = true

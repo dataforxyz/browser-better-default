@@ -647,7 +647,7 @@ def omarchy_webapp_browser(apps):
     return ""
 
 
-def webapp_profiles(selection=None):
+def webapp_profiles(selection=None, include_pinned=False):
     apps = _apps_module()
     profiles = _profiles_module()
     shortcuts = _load_helper("browser_picker_profile_shortcuts.py")
@@ -678,8 +678,11 @@ def webapp_profiles(selection=None):
         tokens = entry.get("tokens") or []
         if not tokens or not apps._parse_webapp_entry(entry):
             continue
-        if any(arg.split("=", 1)[0] in ("--profile-directory", "--user-data-dir")
-               for arg in tokens[1:]):
+        if any(arg.split("=", 1)[0] == "--user-data-dir" for arg in tokens[1:]):
+            continue
+        flags = [i for i, arg in enumerate(tokens[1:], 1)
+                 if arg.split("=", 1)[0] == "--profile-directory"]
+        if flags and (len(flags) > 1 or (selection is None and not include_pinned)):
             continue
         wrapped = os.path.basename(tokens[0]) == "omarchy-launch-webapp"
         executable = tokens[0]
@@ -726,6 +729,22 @@ def webapp_profiles(selection=None):
             continue
 
         command, arguments = match[1], match[2]
+        current_profile = ""
+        if flags:
+            # Strip only the profile flag, preserving the original quoting of other arguments.
+            pos = flags[0]
+            end = pos + (2 if tokens[pos] == "--profile-directory" else 1)
+            if end > len(tokens):
+                continue
+            current_profile = tokens[end - 1] if end == pos + 2 else tokens[pos].split("=", 1)[1]
+            if not current_profile or current_profile.startswith("-"):
+                continue
+            parts = list(re.finditer(r'\s+(?:"[^"]*"|[^\s"])+(?=\s|$)', arguments))
+            if len(parts) != len(tokens) - 1:
+                continue
+            arguments = arguments[:parts[pos - 1].start()] + arguments[parts[end - 2].end():]
+            if apps.parse_exec_tokens(command + arguments) != tokens[:pos] + tokens[end:]:
+                continue
         if wrapped:
             url = re.match(r'\s+("[^"]+"|[^\s"]+)(?=\s|$)', arguments)
             if not url or apps.parse_exec_tokens(url[1]) != tokens[1:2]:
@@ -739,7 +758,7 @@ def webapp_profiles(selection=None):
         revision = _hash_bytes(raw + b"\0" + os.fsencode(resolved))
         if selection is None:
             results.append({"id": entry["id"], "name": entry["name"],
-                            "revision": revision, "profiles": options})
+                            "revision": revision, "profiles": options, "profile": current_profile})
             continue
         if revision != selection["revision"]:
             break
@@ -753,8 +772,10 @@ def webapp_profiles(selection=None):
             metadata.st_dev, metadata.st_ino, metadata.st_uid, metadata.st_mode
         ) or path.read_bytes() != raw:
             break
-        atomic_write_text(path, "".join(lines))
-        return {"pinned": entry["id"]}
+        updated = "".join(lines)
+        atomic_write_text(path, updated)
+        return {"pinned": entry["id"], "profile": profile,
+                "revision": _hash_bytes(updated.encode("utf-8") + b"\0" + os.fsencode(resolved))}
 
     if selection is not None:
         raise RevisionConflictError("The launcher or its browser changed. Scan again.")
@@ -875,8 +896,8 @@ def main(argv):
         elif cmd == "onboarding" and len(argv) == 1:
             atomic_write_text(os.path.join(config_dir(), "editor-onboarding"), "seen\n")
             result = {"onboarding_seen": True}
-        elif cmd == "scan-webapp-profiles" and len(argv) == 1:
-            result = webapp_profiles()
+        elif cmd == "scan-webapp-profiles" and argv[1:] in ([], ["--all"]):
+            result = webapp_profiles(include_pinned="--all" in argv)
         elif cmd == "pin-webapp-profile" and len(argv) == 2:
             selection = json.loads(argv[1])
             if not isinstance(selection, dict) or any(

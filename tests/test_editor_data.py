@@ -123,6 +123,14 @@ class EditorDataTest(unittest.TestCase):
             f'"{browser}" "--profile-directory=Profile 3" "--app=https://example.org/?q=%%20"',
         ))
         self.assertEqual(json.loads(self._run("scan-webapp-profiles").stdout)["apps"], [])
+        all_rows = json.loads(self._run("scan-webapp-profiles", "--all").stdout)["apps"]
+        self.assertEqual([(app["id"], app["profile"]) for app in all_rows],
+                         [("meet.desktop", "Profile 3"), ("pinned.desktop", "Default")])
+        self.assertEqual(json.loads(pinned.stdout)["revision"], all_rows[0]["revision"])
+        before = launcher.read_text()
+        changed = self._run("pin-webapp-profile", json.dumps({**all_rows[0], "profile": "Default"}))
+        self.assertEqual(changed.returncode, 0, changed.stderr)
+        self.assertEqual(launcher.read_text(), before.replace("Profile 3", "Default"))
 
         direct = apps / "video.desktop"
         direct.write_text(

@@ -142,8 +142,11 @@ To disable automatic local app or web-app discovery, set `apps=0` or `webapps=0`
 Omarchy web apps can open in the last-used browser profile. **Settings → Scan web
 app profiles** checks your personal launchers for supported browsers with more
 than one profile. Choose a profile and click **Pin profile** to update that
-launcher. The URL and existing arguments are kept. The scan leaves launchers
-with an explicit profile or a custom browser data directory alone.
+launcher. Other selections stay in place while you pin each app. **Show all**
+includes pinned apps so you can change their profiles. The URL and other
+arguments are kept. Launchers with a custom browser data directory are skipped.
+During setup, **Back** returns to optional setup and **Finish setup** closes
+the wizard. Only profiles you pin are saved.
 
 ## Browser profile shortcuts
 
