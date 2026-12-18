@@ -29,6 +29,10 @@ Item {
   property string operation: ""
   readonly property string installer: decodeURIComponent(String(Qt.resolvedUrl("../install.sh")).replace(/^file:\/\//, ""))
   readonly property string bridgeInstaller: decodeURIComponent(String(Qt.resolvedUrl("../extension/install-bridge.sh")).replace(/^file:\/\//, ""))
+  readonly property string chromePolicy: decodeURIComponent(String(Qt.resolvedUrl("../extension/chrome-policy.sh")).replace(/^file:\/\//, ""))
+  // chrome-policy.sh status: 0 current, 3 not enabled, 4 out of date; 9 means no Chrome.
+  property int chromeState: 9
+  property bool chromeWaiting: false
   readonly property string backend: decodeURIComponent(String(Qt.resolvedUrl("../bin/browser-picker-editor-data")).replace(/^file:\/\//, ""))
   readonly property string picker: decodeURIComponent(String(Qt.resolvedUrl("../bin/browser-picker")).replace(/^file:\/\//, ""))
 
@@ -49,6 +53,7 @@ Item {
     opened = true
     editor.activeTab = "rules"
     updateProfileShortcuts("status")
+    refreshChrome()
     if (!editor.dirty && !dataWorker.running)
       readOrSave("load")
     else if (document && !dataWorker.running)
@@ -76,6 +81,28 @@ Item {
     errorText = ""
     setup.command = refreshOnly ? [installer, "--no-bridge", "--refresh"] : [installer, "--no-bridge"]
     setup.running = true
+  }
+
+  function refreshChrome() {
+    if (!chromeStatusWorker.running)
+      chromeStatusWorker.running = true
+  }
+
+  function shellQuote(text) {
+    return "'" + text.replace(/'/g, "'\\''") + "'"
+  }
+
+  // The policy is root-owned, so sudo needs a terminal for its password. The
+  // bridge installer runs first so the native host admits Chrome's extension ID.
+  function enableChrome() {
+    Quickshell.execDetached(["omarchy-launch-floating-terminal-with-presentation",
+      shellQuote(bridgeInstaller) + " && " + shellQuote(chromePolicy) + " enable"])
+    // A reinstall starts from a current policy, so the terminal reports its result.
+    if (chromeState === 0)
+      return
+    chromeWaiting = true
+    chromeTimer.checks = 0
+    chromeTimer.restart()
   }
 
   function applyPendingRule() {
@@ -183,6 +210,35 @@ Item {
         ? "Installer finished. Restart open browser and web app windows."
         : "Bridge installation failed." + (bridgeErrors.text.trim() ? "\n" + bridgeErrors.text.trim() : "")
       setupHistory.bridgeFailed = code !== 0 || status !== 0
+    }
+  }
+
+  Process {
+    id: chromeStatusWorker
+    command: ["bash", "-c",
+      "command -v google-chrome-stable >/dev/null || command -v google-chrome >/dev/null || exit 9; exec \"$1\" status",
+      "bash", root.chromePolicy]
+    onExited: function(code, status) {
+      root.chromeState = status === 0 ? code : 9
+      if (root.chromeState === 0)
+        root.chromeWaiting = false
+    }
+  }
+
+  // The terminal runs on its own, so check until Chrome's policy is current,
+  // for up to five minutes.
+  Timer {
+    id: chromeTimer
+    property int checks: 0
+    interval: 3000
+    repeat: true
+    onTriggered: {
+      if (!root.chromeWaiting || ++checks > 100) {
+        root.chromeWaiting = false
+        stop()
+      } else {
+        root.refreshChrome()
+      }
     }
   }
 
@@ -316,6 +372,14 @@ Item {
           ? strings.t("settingDefaultHandler") : (setupHistory.defaultHandler ? "Last run · " + setupHistory.defaultHandler : "")
         bridgeStatus: bridgeWorker.running ? "Installing bridge…" : (setupHistory.bridge ? "Last run · " + setupHistory.bridge : "")
         bridgeBusy: bridgeWorker.running
+        chromeAvailable: root.chromeState !== 9
+        chromeActionText: root.chromeState === 4 ? "Update" : root.chromeState === 0 ? "Reinstall" : "Add to Chrome"
+        chromeStatus: root.chromeState === 0 ? "Added to Google Chrome. Restart Chrome and its web apps."
+          : root.chromeWaiting ? "Finish in the terminal window…"
+          : root.chromeState === 4 ? "Chrome's copy is incomplete or older than this plugin."
+          : ""
+        onChromePolicyRequested: root.enableChrome()
+        onChromeStatusRequested: root.refreshChrome()
         onBridgeInstallRequested: {
           if (!bridgeWorker.running)
             bridgeWorker.running = true

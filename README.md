@@ -297,8 +297,9 @@ and adds the extension to user-level browser flags files. The extension uses Chr
 `webNavigation` and `nativeMessaging` permissions to pass eligible links to the local picker.
 
 Google Chrome, Omarchy's default browser, ignores those flags files. To add the bridge
-there, run `extension/chrome-policy.sh enable` once. It uses `sudo` to install a
-Chrome managed policy, the same way Omarchy adds its own extensions to Chrome.
+there, choose **Add to Chrome** in the same setup step, or run
+`extension/chrome-policy.sh enable` once. It uses `sudo` to install a Chrome managed
+policy, the same way Omarchy adds its own extensions to Chrome.
 
 ## Privacy and safety
 

@@ -23,8 +23,10 @@ new web-app data directories, rerun the bridge installer if the browser cannot f
 
 Google Chrome ignores `--load-extension`, and Omarchy now uses Chrome as its default
 browser and for web apps. Chrome does install extensions that a machine policy lists,
-which is how Omarchy adds its own extensions to Chrome. After the bridge installer,
-run:
+which is how Omarchy adds its own extensions to Chrome. When Chrome is installed, the
+Set up link handling step of **Settings → Run recommended setup** shows **Add to
+Chrome**. It opens a terminal that runs the bridge installer and then `enable`, so sudo
+can ask for your password. From the command line, after the bridge installer, run:
 
 ```sh
 extension/chrome-policy.sh enable    # uses sudo
