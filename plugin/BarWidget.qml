@@ -1,12 +1,14 @@
 import QtQuick
 import qs.Commons
 import qs.Ui
+import "preferences"
 
 BarWidget {
   id: root
   moduleName: "browser-better-default"
-  implicitWidth: button.implicitWidth
-  implicitHeight: button.implicitHeight
+  visible: BarPreferences.showBarIcon
+  implicitWidth: BarPreferences.showBarIcon ? button.implicitWidth : 0
+  implicitHeight: BarPreferences.showBarIcon ? button.implicitHeight : 0
 
   Translations { id: strings; directory: Qt.resolvedUrl("i18n") }
 

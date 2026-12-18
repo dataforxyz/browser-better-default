@@ -4,6 +4,8 @@
   "setDefault": "Set as default link handler",
   "refresh": "Refresh launchers",
   "rules": "Link rules",
+  "showBarIcon": "Show bar icon",
+  "barIconDescription": "Open Browser Better Default from the bar’s tray.",
   "setup": "Settings",
   "preferenceSaveFailed": "Could not save the editor preference.",
   "profileSyncFailed": "Could not sync browser profile shortcuts.",
