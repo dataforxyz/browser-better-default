@@ -121,7 +121,12 @@ if [ "$SET_DEFAULT" = "1" ]; then
   link_types=(x-scheme-handler/http x-scheme-handler/https x-scheme-handler/mailto)
   xdg-mime default browser-picker.desktop "${link_types[@]}"
   for link_type in "${link_types[@]}"; do
-    if [ "$(xdg-mime query default "$link_type")" != browser-picker.desktop ]; then
+    handler=$(xdg-mime query default "$link_type") || handler=""
+    # Hyprland can route both web schemes through Omarchy's browser launcher.
+    if [[ $handler == omarchy-browser.desktop && $link_type == x-scheme-handler/http?(s) ]]; then
+      handler=$(omarchy-cmd-default-browser 2>/dev/null) || handler=""
+    fi
+    if [ "$handler" != browser-picker.desktop ]; then
       echo "Could not set Browser Picker as the default for $link_type." >&2
       exit 1
     fi
