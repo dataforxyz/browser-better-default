@@ -11,13 +11,16 @@ if command -v shellcheck >/dev/null 2>&1; then
     "$ROOT/bin/browser-picker-menu-select" \
     "$ROOT/install.sh" \
     "$ROOT/extension/install-bridge.sh" \
+    "$ROOT/extension/chrome-policy.sh" \
+    "$ROOT/scripts/pack-chrome-extension" \
     "$HERE"/*.sh
 else
   echo "== shellcheck (skipped: not installed) =="
 fi
 
 echo "== bash syntax =="
-bash -n "$ROOT/bin/browser-picker" "$ROOT/bin/browser-picker-menu-select" "$ROOT/install.sh" "$ROOT/extension/install-bridge.sh"
+bash -n "$ROOT/bin/browser-picker" "$ROOT/bin/browser-picker-menu-select" "$ROOT/install.sh" "$ROOT/extension/install-bridge.sh" \
+  "$ROOT/extension/chrome-policy.sh" "$ROOT/scripts/pack-chrome-extension"
 
 echo "== python compile =="
 python3 -m py_compile \
@@ -27,7 +30,8 @@ python3 -m py_compile \
   "$ROOT/bin/browser-picker-recommend" \
   "$ROOT/bin/browser-picker-profiles" \
   "$ROOT/bin/browser_picker_profile_shortcuts.py" \
-  "$ROOT/bin/browser-picker-host"
+  "$ROOT/bin/browser-picker-host" \
+  "$ROOT/extension/chrome/crx_info.py"
 
 echo "== bash unit tests =="
 bash "$HERE/test_matching.sh"
@@ -42,5 +46,6 @@ python3 "$HERE/test_recommend.py"
 echo "== bridge tests =="
 node "$HERE/test_bridge.js"
 python3 "$HERE/test_bridge_host.py"
+python3 "$HERE/test_chrome_policy.py"
 
 echo "ALL TESTS PASSED"
