@@ -34,6 +34,9 @@ Item {
     property string bridgeStatus: ""
     property bool bridgeBusy: false
     property bool bridgeFailed: false
+    property bool chromeAvailable: false
+    property string chromeStatus: ""
+    property string chromeActionText: "Add to Chrome"
     property bool defaultHandlerFailed: false
     property bool setupProfileSyncFailed: false
     property int editingPatternUid: -1
@@ -219,6 +222,7 @@ Item {
     signal profileSyncToggled(bool enabled)
     signal profileSyncRequested()
     signal bridgeInstallRequested()
+    signal chromePolicyRequested()
     signal draftDiscarded()
     signal onboardingDismissed()
     signal setupRequested(bool refreshOnly)
@@ -4004,6 +4008,17 @@ Item {
                         status: root.bridgeStatus
                         failed: !root.bridgeBusy && root.bridgeFailed
                         onActivated: root.bridgeInstallRequested()
+                    }
+                    PanelSeparator { visible: !systemSetupPopup.extras && root.chromeAvailable; Layout.fillWidth: true; foreground: root.foreground }
+                    SetupAction {
+                        Layout.fillWidth: true
+                        visible: !systemSetupPopup.extras && root.chromeAvailable
+                        title: "Open links from Google Chrome web apps"
+                        description: "Google Chrome ignores the extension setup above, and Omarchy web apps run in Chrome. This adds the extension to every Chrome profile through a Chrome policy, the same way Omarchy adds its own extensions. A terminal opens and asks for your password, because the policy lives in system folders."
+                        actionText: root.chromeActionText
+                        helpUrl: root.docsUrl + "/blob/HEAD/docs/BRIDGE.md#google-chrome"
+                        status: root.chromeStatus
+                        onActivated: root.chromePolicyRequested()
                     }
                     SetupAction {
                         Layout.fillWidth: true
