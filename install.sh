@@ -101,6 +101,12 @@ fi
 # extension/chromium/, so Refresh launchers repairs it too.
 "$REPO/extension/install-bridge.sh" --migrate-only ||
   echo "Could not update the web-app bridge path in a browser flags file; rerun the bridge installer." >&2
+# Updating the checkout does not touch the root-owned copy Chrome installs from.
+chrome_policy=0
+"$REPO/extension/chrome-policy.sh" status >/dev/null 2>&1 || chrome_policy=$?
+if [ "$chrome_policy" = 4 ]; then
+  echo "The Google Chrome bridge is out of date; run $REPO/extension/chrome-policy.sh enable (uses sudo)." >&2
+fi
 
 # Seed config from examples without clobbering an existing setup.
 [ -f "$CFG/browsers.conf" ] || cp "$REPO/config/browsers.conf.example" "$CFG/browsers.conf"

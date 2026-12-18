@@ -165,7 +165,7 @@ Core install only touches user-level files:
 - XDG default handlers for `http`, `https`, and `mailto`
 
 It does **not** require `sudo` and it does **not** install the Chromium web-app bridge by
-default. Restore automation that wants the bridge can run `./install.sh --with-bridge` or
+default. Only the optional Google Chrome step of the bridge uses `sudo`. Restore automation that wants the bridge can run `./install.sh --with-bridge` or
 set `BROWSER_PICKER_INSTALL_BRIDGE=1`. See
 [docs/BRIDGE.md](docs/BRIDGE.md) before opting into that extra step.
 
@@ -208,7 +208,8 @@ entries; delete the ones you no longer want from `~/.local/share/applications/`.
 If you installed the optional bridge, also remove the extension path from any
 `~/.config/*-flags.conf` `--load-extension=` entries and delete
 `NativeMessagingHosts/com.dataforxyz.browser_picker.json` from Chromium-family config dirs
-where the bridge installer wrote it.
+where the bridge installer wrote it. If you enabled it for Google Chrome, run
+`extension/chrome-policy.sh disable` before removing the plugin.
 
 ### Requirements
 
@@ -295,6 +296,10 @@ You can also run `extension/install-bridge.sh` directly after a core install. Re
 and adds the extension to user-level browser flags files. The extension uses Chromium's
 `webNavigation` and `nativeMessaging` permissions to pass eligible links to the local picker.
 
+Google Chrome, Omarchy's default browser, ignores those flags files. To add the bridge
+there, run `extension/chrome-policy.sh enable` once. It uses `sudo` to install a
+Chrome managed policy, the same way Omarchy adds its own extensions to Chrome.
+
 ## Privacy and safety
 
 - No network calls, telemetry, API keys, or remote services.
@@ -369,6 +374,7 @@ bash tests/run.sh   # shellcheck + bash syntax + py_compile + unit tests
 - `tests/test_rules.py` — `default_pattern`, `normcmd`, `model_items`, `load_rules`, `load_labels`.
 - `tests/test_recommend.py` — local recommender pattern, ranking, private-mode, and rule-writing logic.
 - `tests/test_bridge.js` and `tests/test_bridge_host.py` — extension routing and native messaging.
+- `tests/test_chrome_policy.py` — the packed Chrome extension and the Chrome policy installer.
 
 CI runs the same suite on every push/PR (see `.github/workflows/ci.yml`).
 

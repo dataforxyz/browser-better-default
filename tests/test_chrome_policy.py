@@ -1,0 +1,118 @@
+"""Check the packed Chrome bridge and the opt-in policy installer without root."""
+
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+import tempfile
+import xml.etree.ElementTree as ET
+
+ROOT = Path(__file__).resolve().parents[1]
+SRC = ROOT / "extension/chromium"
+CRX = ROOT / "extension/chrome/browser-picker-bridge.crx"
+POLICY_SCRIPT = ROOT / "extension/chrome-policy.sh"
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(ROOT / "extension/chrome"))
+from crx_info import read_crx  # noqa: E402
+
+# The packed CRX must carry exactly the unpacked extension, minus its pinned key.
+ext_id, version, archive = read_crx(CRX)
+assert re.fullmatch(r"[a-p]{32}", ext_id), ext_id
+source_manifest = json.loads((SRC / "manifest.json").read_text())
+source_manifest.pop("key")
+source_manifest["update_url"] = "file:///usr/local/share/browser-better-default/chrome/updates.xml"
+packed_manifest = json.loads(archive.read("manifest.json"))
+assert packed_manifest == source_manifest, "repack: scripts/pack-chrome-extension <key.pem>"
+assert version == source_manifest["version"]
+source_files = sorted(p.name for p in SRC.iterdir() if p.is_file())
+assert sorted(archive.namelist()) == source_files, (archive.namelist(), source_files)
+for name in source_files:
+    if name != "manifest.json":
+        assert archive.read(name) == (SRC / name).read_bytes(), f"{name} changed; repack the CRX"
+
+
+def run(args, env, check=True):
+    return subprocess.run(args, env=env, capture_output=True, text=True, check=check)
+
+
+with tempfile.TemporaryDirectory() as temp:
+    temp = Path(temp)
+    policy_dir = temp / "etc/opt/chrome/policies/managed"
+    share_dir = temp / "share/browser-better-default/chrome"
+    env = {
+        **os.environ,
+        "BROWSER_PICKER_CHROME_ROOTLESS": "1",
+        "BROWSER_PICKER_CHROME_POLICY_DIR": str(policy_dir),
+        "BROWSER_PICKER_CHROME_SHARE_DIR": str(share_dir),
+    }
+    assert run([POLICY_SCRIPT, "status"], env, check=False).returncode == 3
+
+    # An existing policy directory keeps its own mode.
+    policy_dir.mkdir(parents=True, mode=0o750)
+    policy_dir.chmod(0o750)
+    run([POLICY_SCRIPT, "enable"], env)
+    assert policy_dir.stat().st_mode & 0o777 == 0o750
+    policy = json.loads((policy_dir / "browser-better-default.json").read_text())
+    updates_url = (share_dir / "updates.xml").as_uri()
+    assert policy == {"ExtensionInstallForcelist": [f"{ext_id};{updates_url}"]}, policy
+    app = ET.parse(share_dir / "updates.xml").getroot()[0]
+    check = app[0]
+    assert app.get("appid") == ext_id
+    assert check.get("codebase") == (share_dir / "browser-picker-bridge.crx").as_uri()
+    assert check.get("version") == version
+    assert (share_dir / "browser-picker-bridge.crx").read_bytes() == CRX.read_bytes()
+    assert run([POLICY_SCRIPT, "status"], env).returncode == 0
+
+    # A newer checkout or an interrupted enable is reported until enable runs again.
+    (share_dir / "browser-picker-bridge.crx").write_bytes(b"older")
+    assert run([POLICY_SCRIPT, "status"], env, check=False).returncode == 4
+    run([POLICY_SCRIPT, "enable"], env)
+    assert run([POLICY_SCRIPT, "status"], env).returncode == 0
+    (share_dir / "updates.xml").unlink()
+    assert run([POLICY_SCRIPT, "status"], env, check=False).returncode == 4
+    run([POLICY_SCRIPT, "enable"], env)
+
+    run([POLICY_SCRIPT, "disable"], env)
+    assert not (policy_dir / "browser-better-default.json").exists()
+    assert not share_dir.parent.exists()
+    assert run([POLICY_SCRIPT, "status"], env, check=False).returncode == 3
+
+    # Root writes never follow a planted symlink.
+    target = temp / "elsewhere"
+    target.mkdir()
+    policy_dir.rmdir()
+    policy_dir.symlink_to(target)
+    result = run([POLICY_SCRIPT, "enable"], env, check=False)
+    assert result.returncode != 0 and "not a plain directory" in result.stderr, result
+    assert not any(target.iterdir())
+
+with tempfile.TemporaryDirectory() as home:
+    home = Path(home)
+    fake_bin = home / "fake-bin"
+    fake_bin.mkdir()
+    chrome = fake_bin / "google-chrome-stable"
+    chrome.write_text("#!/bin/sh\nexit 0\n")
+    chrome.chmod(0o755)
+    env = {
+        key: value for key, value in os.environ.items()
+        if not key.startswith("XDG_") and key != "HOME"
+    }
+    env.update({
+        "HOME": str(home),
+        "PATH": f"{fake_bin}:/usr/bin:/bin",
+        "BROWSER_PICKER_CHROME_ROOTLESS": "1",
+        "BROWSER_PICKER_CHROME_POLICY_DIR": str(home / "policy"),
+        "BROWSER_PICKER_CHROME_SHARE_DIR": str(home / "share"),
+    })
+    result = run([ROOT / "extension/install-bridge.sh"], env)
+    # Chrome has not run yet, but its host manifest is ready, admitting both IDs.
+    host = json.loads(
+        (home / ".config/google-chrome/NativeMessagingHosts/com.dataforxyz.browser_picker.json").read_text()
+    )
+    assert ext_id in " ".join(host["allowed_origins"]), host
+    assert len(host["allowed_origins"]) == 2
+    assert "chrome-policy.sh enable" in result.stdout, result.stdout
+
+print("chrome policy: ok")

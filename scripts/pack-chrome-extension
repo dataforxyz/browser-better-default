@@ -1,0 +1,78 @@
+#!/usr/bin/env bash
+# Maintainers: rebuild extension/chrome/browser-picker-bridge.crx after changing
+# extension/chromium. Bump the version in extension/chromium/manifest.json first,
+# or Chrome keeps the copy it already installed.
+#
+#   scripts/pack-chrome-extension <signing-key.pem>
+#
+# The signing key stays out of the repository. A different key changes the
+# Chrome extension ID, so the script refuses one unless you pass --new-key.
+set -euo pipefail
+
+REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+SRC="$REPO/extension/chromium"
+OUT="$REPO/extension/chrome/browser-picker-bridge.crx"
+INFO="$REPO/extension/chrome/crx_info.py"
+
+new_key=0
+key=""
+for arg in "$@"; do
+  case "$arg" in
+    --new-key) new_key=1 ;;
+    -*) echo "Unknown option: $arg" >&2; exit 2 ;;
+    *) key="$arg" ;;
+  esac
+done
+if [ -z "$key" ] || [ ! -f "$key" ]; then
+  echo "Usage: scripts/pack-chrome-extension [--new-key] <signing-key.pem>" >&2
+  exit 2
+fi
+
+browser=""
+for candidate in chromium google-chrome-stable google-chrome; do
+  if command -v "$candidate" >/dev/null 2>&1; then
+    browser="$candidate"
+    break
+  fi
+done
+[ -n "$browser" ] || { echo "Packing needs chromium or google-chrome on PATH." >&2; exit 1; }
+
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
+cp -r "$SRC" "$work/ext"
+# The pinned key gives the unpacked copy its ID. A packed CRX takes its ID from
+# the signing key instead, so drop the manifest key. Chrome reads the policy's
+# update URL only for the first install and the manifest's afterwards, so point
+# it at the updates.xml that extension/chrome-policy.sh installs.
+python3 - "$work/ext/manifest.json" <<'PY'
+import json, sys
+path = sys.argv[1]
+with open(path) as f:
+    manifest = json.load(f)
+manifest.pop("key", None)
+manifest["update_url"] = "file:///usr/local/share/browser-better-default/chrome/updates.xml"
+with open(path, "w") as f:
+    json.dump(manifest, f, indent=2)
+    f.write("\n")
+PY
+
+"$browser" --headless=new --no-first-run --user-data-dir="$work/profile" \
+  --pack-extension="$work/ext" --pack-extension-key="$key" >/dev/null 2>&1 || true
+[ -f "$work/ext.crx" ] || { echo "$browser did not produce a CRX." >&2; exit 1; }
+
+read -r new_id new_version < <(python3 "$INFO" "$work/ext.crx")
+if [ -f "$OUT" ] && [ "$new_key" = 0 ]; then
+  read -r old_id old_version < <(python3 "$INFO" "$OUT")
+  if [ "$new_id" != "$old_id" ]; then
+    echo "This key gives extension ID $new_id, but the shipped CRX is $old_id." >&2
+    echo "Use the original key, or pass --new-key to change the Chrome extension ID." >&2
+    exit 1
+  fi
+  if [ "$new_version" = "$old_version" ]; then
+    echo "Warning: version $new_version is unchanged; Chrome will not update installed copies." >&2
+  fi
+fi
+
+mkdir -p "$(dirname "$OUT")"
+mv "$work/ext.crx" "$OUT"
+echo "Packed $OUT ($new_id, version $new_version)"

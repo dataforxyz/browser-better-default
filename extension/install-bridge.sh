@@ -82,7 +82,10 @@ h = hashlib.sha256(der).hexdigest()[:32]
 print("".join(chr(ord("a") + int(c, 16)) for c in h))
 PY
 )"
-echo "Extension ID: $EXT_ID"
+# Google Chrome installs the signed CRX from extension/chrome instead (see
+# extension/chrome-policy.sh). A packed extension takes its ID from the signing key.
+CRX_ID="$(python3 "$REPO/extension/chrome/crx_info.py" "$REPO/extension/chrome/browser-picker-bridge.crx" | cut -d' ' -f1)"
+echo "Extension ID: $EXT_ID (Google Chrome policy install: $CRX_ID)"
 
 # Write the host manifest into every Chromium-family profile dir that exists.
 read -r -d '' MANIFEST <<JSON || true
@@ -91,7 +94,10 @@ read -r -d '' MANIFEST <<JSON || true
   "description": "Browser Picker bridge native host",
   "path": "$BIN/browser-picker-host",
   "type": "stdio",
-  "allowed_origins": ["chrome-extension://$EXT_ID/"]
+  "allowed_origins": [
+    "chrome-extension://$EXT_ID/",
+    "chrome-extension://$CRX_ID/"
+  ]
 }
 JSON
 
@@ -102,6 +108,12 @@ install_manifest() {  # <config-dir>
 }
 
 installed=0
+chrome_installed=0
+for chrome in google-chrome-stable google-chrome; do
+  command -v "$chrome" >/dev/null 2>&1 && chrome_installed=1
+done
+# Chrome may not have run yet; its host manifest is ready when it does.
+[ "$chrome_installed" = 0 ] || mkdir -p "$HOME/.config/google-chrome"
 # Standard Chromium-family config dirs — only if the browser is actually present.
 for dir in \
   "$HOME/.config/chromium" \
@@ -167,3 +179,12 @@ cat <<EOF
 Restart the browser and web apps, then check chrome://extensions for the bridge (ID $EXT_ID).
 If your browser ignores --load-extension, enable Developer mode and Load unpacked: $EXTDIR
 EOF
+
+if [ "$chrome_installed" = 1 ] && ! "$REPO/extension/chrome-policy.sh" status >/dev/null 2>&1; then
+  cat <<EOF
+
+Google Chrome ignores --load-extension. To add the bridge to every Chrome profile
+through Chrome's managed policy, run this in a terminal (it uses sudo):
+  $REPO/extension/chrome-policy.sh enable
+EOF
+fi
