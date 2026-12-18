@@ -97,6 +97,9 @@ Item {
   function enableChrome() {
     Quickshell.execDetached(["omarchy-launch-floating-terminal-with-presentation",
       shellQuote(bridgeInstaller) + " && " + shellQuote(chromePolicy) + " enable"])
+    // A reinstall starts from a current policy, so the terminal reports its result.
+    if (chromeState === 0)
+      return
     chromeWaiting = true
     chromeTimer.checks = 0
     chromeTimer.restart()
@@ -373,9 +376,10 @@ Item {
         chromeActionText: root.chromeState === 4 ? "Update" : root.chromeState === 0 ? "Reinstall" : "Add to Chrome"
         chromeStatus: root.chromeState === 0 ? "Added to Google Chrome. Restart Chrome and its web apps."
           : root.chromeWaiting ? "Finish in the terminal window…"
-          : root.chromeState === 4 ? "The copy Chrome installs from is older than this plugin."
+          : root.chromeState === 4 ? "Chrome's copy is incomplete or older than this plugin."
           : ""
         onChromePolicyRequested: root.enableChrome()
+        onChromeStatusRequested: root.refreshChrome()
         onBridgeInstallRequested: {
           if (!bridgeWorker.running)
             bridgeWorker.running = true

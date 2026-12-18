@@ -223,6 +223,7 @@ Item {
     signal profileSyncRequested()
     signal bridgeInstallRequested()
     signal chromePolicyRequested()
+    signal chromeStatusRequested()
     signal draftDiscarded()
     signal onboardingDismissed()
     signal setupRequested(bool refreshOnly)
@@ -3937,6 +3938,7 @@ Item {
     Controls.Popup {
         id: systemSetupPopup
         property bool extras: false
+        onOpened: root.chromeStatusRequested()
         closePolicy: Controls.Popup.CloseOnEscape
         anchors.centerIn: parent
         width: Math.min(root.width - Style.space(24), Style.space(560))
