@@ -19,8 +19,11 @@ else
 fi
 
 echo "== bash syntax =="
-bash -n "$ROOT/bin/browser-picker" "$ROOT/bin/browser-picker-menu-select" "$ROOT/install.sh" "$ROOT/extension/install-bridge.sh" \
-  "$ROOT/extension/chrome-policy.sh" "$ROOT/scripts/pack-chrome-extension"
+# bash -n reads only its first file, so check each one.
+for script in "$ROOT/bin/browser-picker" "$ROOT/bin/browser-picker-menu-select" "$ROOT/install.sh" \
+  "$ROOT/extension/install-bridge.sh" "$ROOT/extension/chrome-policy.sh" "$ROOT/scripts/pack-chrome-extension"; do
+  bash -n "$script"
+done
 
 echo "== python compile =="
 python3 -m py_compile \

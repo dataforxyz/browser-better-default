@@ -19,14 +19,16 @@ set -euo pipefail
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 CRX="$REPO/extension/chrome/browser-picker-bridge.crx"
 INFO="$REPO/extension/chrome/crx_info.py"
-POLICY_DIR="${BROWSER_PICKER_CHROME_POLICY_DIR:-/etc/opt/chrome/policies/managed}"
-SHARE_DIR="${BROWSER_PICKER_CHROME_SHARE_DIR:-/usr/local/share/browser-better-default/chrome}"
-POLICY="$POLICY_DIR/browser-better-default.json"
-INSTALLED_CRX="$SHARE_DIR/browser-picker-bridge.crx"
-UPDATES="$SHARE_DIR/updates.xml"
+# The packed extension's update_url names this share dir, so Chrome keeps
+# updating from it after the first install (scripts/pack-chrome-extension).
+POLICY_DIR=/etc/opt/chrome/policies/managed
+SHARE_DIR=/usr/local/share/browser-better-default/chrome
 
-# Tests run rootless against temporary directories.
-if [ "${BROWSER_PICKER_CHROME_ROOTLESS:-0}" = 1 ]; then
+# Tests run rootless, and only they may point the script at temporary directories.
+ROOTLESS="${BROWSER_PICKER_CHROME_ROOTLESS:-0}"
+if [ "$ROOTLESS" = 1 ]; then
+  POLICY_DIR="${BROWSER_PICKER_CHROME_POLICY_DIR:-$POLICY_DIR}"
+  SHARE_DIR="${BROWSER_PICKER_CHROME_SHARE_DIR:-$SHARE_DIR}"
   AS_ROOT=()
   OWNER=()
 elif [ "$(id -u)" = 0 ]; then
@@ -36,6 +38,9 @@ else
   AS_ROOT=(sudo)
   OWNER=(-o root -g root)
 fi
+POLICY="$POLICY_DIR/browser-better-default.json"
+INSTALLED_CRX="$SHARE_DIR/browser-picker-bridge.crx"
+UPDATES="$SHARE_DIR/updates.xml"
 
 WORK=""
 trap '[ -z "$WORK" ] || rm -rf "$WORK"' EXIT
@@ -44,47 +49,38 @@ as_root() {
   "${AS_ROOT[@]}" "$@"
 }
 
-# A planted symlink or a directory someone else owns could redirect a root write.
-check_dir() {  # <dir>
-  local dir="$1"
-  if [ -L "$dir" ] || { [ -e "$dir" ] && [ ! -d "$dir" ]; }; then
-    echo "Refusing to write through $dir: it is not a plain directory." >&2
-    exit 1
-  fi
-  if [ -d "$dir" ] && [ "${BROWSER_PICKER_CHROME_ROOTLESS:-0}" != 1 ] && [ "$(stat -c %U "$dir")" != root ]; then
-    echo "Refusing to write into $dir: it is not owned by root." >&2
-    exit 1
-  fi
+# A symlink, or a directory another user owns or can write, anywhere on the
+# path could redirect a root write or removal. Check every existing component.
+check_path() {  # <dir>
+  local path="" part mode
+  local -a parts
+  IFS=/ read -ra parts <<<"${1#/}"
+  for part in "${parts[@]}"; do
+    path="$path/$part"
+    [ -e "$path" ] || [ -L "$path" ] || return 0
+    if [ -L "$path" ] || [ ! -d "$path" ]; then
+      echo "Refusing to write through $path: it is not a plain directory." >&2
+      exit 1
+    fi
+    [ "$ROOTLESS" = 1 ] && continue
+    mode="$(stat -c %a "$path")"
+    if [ "$(stat -c %U "$path")" != root ] || (( 8#$mode & 8#022 )); then
+      echo "Refusing to write into $path: only root may own and write it." >&2
+      exit 1
+    fi
+  done
 }
 
-prepare_dir() {  # <dir>
-  local dir="$1"
-  check_dir "$(dirname "$(dirname "$dir")")"
-  check_dir "$(dirname "$dir")"
-  check_dir "$dir"
-  [ -d "$dir" ] || as_root install -d -m 0755 "${OWNER[@]}" "$dir"
-}
-
-status() {
-  if [ ! -f "$POLICY" ] || [ ! -f "$INSTALLED_CRX" ]; then
-    echo "The Chrome bridge policy is not enabled."
-    return 3
-  fi
-  if ! cmp -s "$CRX" "$INSTALLED_CRX"; then
-    echo "The Chrome bridge policy is enabled but older than this checkout."
-    echo "Run extension/chrome-policy.sh enable to update it."
-    return 4
-  fi
-  echo "The Chrome bridge policy is enabled and current."
-}
-
-enable() {
+# Render the expected updates.xml and policy for the checkout's CRX into $WORK.
+render() {
   local ext_id version
   read -r ext_id version < <(python3 "$INFO" "$CRX") || true
   if ! [[ "${ext_id:-}" =~ ^[a-p]{32}$ ]] || [ -z "${version:-}" ]; then
     echo "Could not read the extension ID from $CRX." >&2
     exit 1
   fi
+  EXT_ID="$ext_id"
+  VERSION="$version"
   WORK="$(mktemp -d)"
 
   python3 - "$ext_id" "$version" "$SHARE_DIR" "$WORK" <<'PY'
@@ -109,11 +105,30 @@ Path(work, "updates.xml").write_text(
 Path(work, "policy.json").write_text(json.dumps(
     {"ExtensionInstallForcelist": [f"{ext_id};{base}/updates.xml"]}, indent=2) + "\n")
 PY
+}
 
-  echo "Installing the Chrome bridge policy (extension $ext_id, version $version)."
+status() {
+  if [ ! -e "$POLICY" ] && [ ! -e "$INSTALLED_CRX" ] && [ ! -e "$UPDATES" ]; then
+    echo "The Chrome bridge policy is not enabled."
+    return 3
+  fi
+  render
+  if ! cmp -s "$CRX" "$INSTALLED_CRX" || ! cmp -s "$WORK/updates.xml" "$UPDATES" ||
+    ! cmp -s "$WORK/policy.json" "$POLICY"; then
+    echo "The Chrome bridge policy is incomplete or older than this checkout."
+    echo "Run extension/chrome-policy.sh enable to update it."
+    return 4
+  fi
+  echo "The Chrome bridge policy is enabled and current."
+}
+
+enable() {
+  render
+  echo "Installing the Chrome bridge policy (extension $EXT_ID, version $VERSION)."
   [ "${#AS_ROOT[@]}" = 0 ] || echo "This step writes root-owned files, so sudo asks for your password."
-  prepare_dir "$SHARE_DIR"
-  prepare_dir "$POLICY_DIR"
+  check_path "$SHARE_DIR"
+  check_path "$POLICY_DIR"
+  as_root install -d -m 0755 "${OWNER[@]}" "$SHARE_DIR" "$POLICY_DIR"
   as_root install -m 0644 "${OWNER[@]}" -T "$CRX" "$INSTALLED_CRX"
   as_root install -m 0644 "${OWNER[@]}" -T "$WORK/updates.xml" "$UPDATES"
   as_root install -m 0644 "${OWNER[@]}" -T "$WORK/policy.json" "$POLICY"
@@ -129,8 +144,8 @@ disable() {
     return 0
   fi
   [ "${#AS_ROOT[@]}" = 0 ] || echo "Removing root-owned files, so sudo asks for your password."
-  check_dir "$POLICY_DIR"
-  check_dir "$SHARE_DIR"
+  check_path "$POLICY_DIR"
+  check_path "$SHARE_DIR"
   as_root rm -f "$POLICY" "$INSTALLED_CRX" "$UPDATES"
   if [ -d "$SHARE_DIR" ]; then
     as_root rmdir "$SHARE_DIR" 2>/dev/null || true

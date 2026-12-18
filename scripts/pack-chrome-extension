@@ -41,13 +41,16 @@ work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 cp -r "$SRC" "$work/ext"
 # The pinned key gives the unpacked copy its ID. A packed CRX takes its ID from
-# the signing key instead, so drop the manifest key as Omarchy's CRXs do.
+# the signing key instead, so drop the manifest key. Chrome reads the policy's
+# update URL only for the first install and the manifest's afterwards, so point
+# it at the updates.xml that extension/chrome-policy.sh installs.
 python3 - "$work/ext/manifest.json" <<'PY'
 import json, sys
 path = sys.argv[1]
 with open(path) as f:
     manifest = json.load(f)
 manifest.pop("key", None)
+manifest["update_url"] = "file:///usr/local/share/browser-better-default/chrome/updates.xml"
 with open(path, "w") as f:
     json.dump(manifest, f, indent=2)
     f.write("\n")

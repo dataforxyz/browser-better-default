@@ -21,7 +21,8 @@ from crx_info import read_crx  # noqa: E402
 ext_id, version, archive = read_crx(CRX)
 assert re.fullmatch(r"[a-p]{32}", ext_id), ext_id
 source_manifest = json.loads((SRC / "manifest.json").read_text())
-unpacked_key = source_manifest.pop("key")
+source_manifest.pop("key")
+source_manifest["update_url"] = "file:///usr/local/share/browser-better-default/chrome/updates.xml"
 packed_manifest = json.loads(archive.read("manifest.json"))
 assert packed_manifest == source_manifest, "repack: scripts/pack-chrome-extension <key.pem>"
 assert version == source_manifest["version"]
@@ -60,11 +61,14 @@ with tempfile.TemporaryDirectory() as temp:
     assert (share_dir / "browser-picker-bridge.crx").read_bytes() == CRX.read_bytes()
     assert run([POLICY_SCRIPT, "status"], env).returncode == 0
 
-    # A newer checkout leaves the installed copy behind until enable runs again.
+    # A newer checkout or an interrupted enable is reported until enable runs again.
     (share_dir / "browser-picker-bridge.crx").write_bytes(b"older")
     assert run([POLICY_SCRIPT, "status"], env, check=False).returncode == 4
     run([POLICY_SCRIPT, "enable"], env)
     assert run([POLICY_SCRIPT, "status"], env).returncode == 0
+    (share_dir / "updates.xml").unlink()
+    assert run([POLICY_SCRIPT, "status"], env, check=False).returncode == 4
+    run([POLICY_SCRIPT, "enable"], env)
 
     run([POLICY_SCRIPT, "disable"], env)
     assert not (policy_dir / "browser-better-default.json").exists()
