@@ -128,7 +128,9 @@ enable() {
   [ "${#AS_ROOT[@]}" = 0 ] || echo "This step writes root-owned files, so sudo asks for your password."
   check_path "$SHARE_DIR"
   check_path "$POLICY_DIR"
-  as_root install -d -m 0755 "${OWNER[@]}" "$SHARE_DIR" "$POLICY_DIR"
+  # install -d would also reset the mode of a directory that already exists.
+  [ -d "$SHARE_DIR" ] || as_root install -d -m 0755 "${OWNER[@]}" "$SHARE_DIR"
+  [ -d "$POLICY_DIR" ] || as_root install -d -m 0755 "${OWNER[@]}" "$POLICY_DIR"
   as_root install -m 0644 "${OWNER[@]}" -T "$CRX" "$INSTALLED_CRX"
   as_root install -m 0644 "${OWNER[@]}" -T "$WORK/updates.xml" "$UPDATES"
   as_root install -m 0644 "${OWNER[@]}" -T "$WORK/policy.json" "$POLICY"

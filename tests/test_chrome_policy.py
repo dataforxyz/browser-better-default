@@ -49,7 +49,11 @@ with tempfile.TemporaryDirectory() as temp:
     }
     assert run([POLICY_SCRIPT, "status"], env, check=False).returncode == 3
 
+    # An existing policy directory keeps its own mode.
+    policy_dir.mkdir(parents=True, mode=0o750)
+    policy_dir.chmod(0o750)
     run([POLICY_SCRIPT, "enable"], env)
+    assert policy_dir.stat().st_mode & 0o777 == 0o750
     policy = json.loads((policy_dir / "browser-better-default.json").read_text())
     updates_url = (share_dir / "updates.xml").as_uri()
     assert policy == {"ExtensionInstallForcelist": [f"{ext_id};{updates_url}"]}, policy
