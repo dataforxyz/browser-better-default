@@ -31,15 +31,35 @@ Chromium — Personal|||chromium --profile-directory="Profile 3"
 Firefox — default-release|||firefox -P "default-release"
 Zen — Default (release)|||zen-browser -P "Default (release)"
 Brave|||brave
+Ardia — Work|||ardia browse open --profile Work
 ```
 
 Instead of writing these by hand, let the picker auto-add new profiles when it opens, or open
 the editor and click **Rescan targets**. Profile detection scans installed browsers and
 their profiles:
 
-- **Chromium family** (Chromium, Brave, Chrome, Edge): from each browser's
-  `Local State` → `profile.info_cache`.
-- **Firefox family** (Firefox, Zen): from `profiles.ini` (`[Profile*] Name=`).
+- **Chromium family** reads `profile.info_cache` in `Local State` for Chromium,
+  Brave, Chrome, Edge, Vivaldi, Ungoogled Chromium, Helium and Thorium. Separate
+  channels include Chrome Beta/Dev, Edge Beta/Dev, Brave Beta/Nightly and Vivaldi Snapshot.
+- **Ardia** offers its default launcher and uniquely named profiles from
+  `$XDG_DATA_HOME/ardia-gpui/session.json` (default data directory `~/.local/share`).
+  Named links use `ardia browse open --profile NAME` and require the running browser
+  and its CLI. Private launches are blocked. Rescan after creating profiles.
+- **Firefox family** reads `profiles.ini` for Firefox, Zen, LibreWolf, Waterfox,
+  Floorp, Firedragon and GNU IceCat.
+- **Launcher only** includes Firefox ESR, Developer Edition and Nightly, Opera
+  (stable, beta and developer), GNOME Web, Falkon, qutebrowser, Midori, Pale Moon,
+  SeaMonkey, Mullvad Browser, Nyxt, Konqueror, Min, Otter Browser, Angelfish,
+  Dillo, NetSurf and Luakit.
+- **Flatpak** entries use `flatpak run` and have a separate `(Flatpak)` label.
+  The picker looks for exported user and system launchers for Chromium, Chrome,
+  Brave, Edge, Vivaldi, Opera, Firefox, Zen, LibreWolf, Waterfox, Floorp, GNOME Web,
+  Falkon, qutebrowser and Ungoogled Chromium. These entries open the default profile.
+
+If no readable profile list is available, the picker offers the browser launcher.
+Private choices are hidden for detected browsers without a supported private command.
+A private rule for one of these browsers stops with a notification. Profile discovery
+does not copy browser data or change the separate desktop shortcut sync feature.
 
 Auto-rescan / Rescan only **adds** newly found profiles; it never deletes entries you've
 added or kept by hand (so a bare `Brave` entry survives). Set

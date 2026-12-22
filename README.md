@@ -66,9 +66,9 @@ and remembers the decisions you want to make permanent.
   editor opens **pre-filled** from the current URL; trim the scope, pick a profile, Save.
 - **Learns your habits** — repeat a profile for a site and the picker grows explicit
   `⭐ Always open scope in profile` shortcuts below one-time choices (see below). Fully **local & offline**.
-- **Private/incognito** — every profile also appears as a *🕶 Private* twin in the menu
+- **Private/incognito** — each supported profile also appears as a *🕶 Private* twin in the menu
   (regular profiles first, private ones below), so one pick opens it in a private window
-  (`--incognito` / `--private-window` chosen per browser family).
+  (the picker chooses the flag for each browser family).
 - **Default for unmatched links** — optionally route everything that matches no rule to a
   chosen profile (a catch-all), instead of always showing the menu.
 - **Omarchy rules editor** — review suggestions from detected apps and repeated
@@ -275,8 +275,10 @@ and troubleshooting. Removal steps are under [Uninstall](#uninstall).
 `rules.conf` for the first enabled match and launches that profile directly; otherwise it
 shows the menu. Profiles are launched detached via `setsid`.
 
-Profile detection reads Chromium-family `Local State` (`profile.info_cache`) and
-Firefox-family `profiles.ini`. It only adds new entries; it does not remove or rename entries
+The picker discovers Ardia profiles from `session.json`, Chromium-family profiles from
+`Local State`, and Firefox-family profiles from `profiles.ini`. It also detects standalone
+launchers and common Flatpak browsers. See the [browser list](docs/CONFIGURATION.md#browsersconf).
+Rescanning only adds new entries; it does not remove or rename entries
 you edited by hand. Set `BROWSER_PICKER_AUTO_RESCAN=0` if you do not want the picker to touch
 `browsers.conf` automatically.
 

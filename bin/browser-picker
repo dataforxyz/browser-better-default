@@ -19,14 +19,36 @@ resolve() {  # label -> command string (looks in ENTRIES)
 
 launch() {  # <command-string> <urls...> -> run detached
   local cmd="$1"; shift
+  if [[ "$cmd" == "ardia browse open --profile "* && $# -gt 1 ]]; then
+    local url
+    for url in "$@"; do launch "$cmd" "$url"; done
+    return
+  fi
   eval "setsid -f $cmd \"\$@\"" >/dev/null 2>&1
 }
 
 private_flag() {  # command-string -> private/incognito flag for that browser family
-  case "$1" in
-    *zen-browser*|*firefox*|*librewolf*|*waterfox*) printf -- '--private-window' ;;
-    *) printf -- '--incognito' ;;  # chromium / brave / chrome / edge
+  local browser="${1#flatpak run }"
+  browser="${browser%% *}"
+  case "${browser##*/}" in
+    firefox*|zen-browser|zen|librewolf|waterfox|floorp|firedragon|icecat|org.mozilla.firefox|app.zen_browser.zen|io.gitlab.librewolf-community|net.waterfox.waterfox|one.ablaze.floorp)
+      printf -- '--private-window' ;;
+    microsoft-edge*|com.microsoft.Edge) printf -- '--inprivate' ;;
+    opera|opera-*|com.opera.Opera) printf -- '--private' ;;
+    ardia|epiphany|falkon|qutebrowser|midori|palemoon|seamonkey|mullvad-browser|nyxt|konqueror|min|otter-browser|angelfish|dillo|netsurf*|luakit|org.gnome.Epiphany|org.kde.falkon|org.qutebrowser.qutebrowser)
+      return 1 ;;
+    *) printf -- '--incognito' ;;  # Chromium family and legacy custom commands
   esac
+}
+
+launch_private() {
+  local cmd="$1" flag
+  shift
+  if ! flag="$(private_flag "$cmd")"; then
+    notify "Private browsing is unavailable for this browser. Choose another browser."
+    return 1
+  fi
+  launch "$cmd $flag" "$@"
 }
 
 # matches <pattern> <url> -> 0 if the URL matches. Modes:
@@ -84,7 +106,6 @@ unique_menu_item() {
 }
 
 entry_labels() { local e; for e in "${ENTRIES[@]}"; do printf '%s\n' "${e%%|||*}"; done; }
-entry_private_labels() { local e; for e in "${ENTRIES[@]}"; do printf '%s\n' "${e%%|||*}$PRIV_SUFFIX"; done; }
 
 notify() { command -v notify-send >/dev/null 2>&1 && notify-send "Browser Picker" "$1"; }
 
@@ -151,7 +172,7 @@ main() {
       [ -z "$pat" ] && continue
       matches "$pat" "$url" || continue
       if cmd="$(resolve "$lbl")"; then
-        if [ "$rpriv" = "1" ]; then launch "$cmd $(private_flag "$cmd")" "$@"; else launch "$cmd" "$@"; fi
+        if [ "$rpriv" = "1" ]; then launch_private "$cmd" "$@" || return 1; else launch "$cmd" "$@"; fi
         return 0
       fi
       if [ "$rpriv" != "1" ] && [ -n "$apps_bin" ]; then
@@ -216,8 +237,8 @@ main() {
   if [ -n "$url" ] && [ -n "$rec_bin" ]; then
     while IFS=$'\t' read -r sug_pattern sug_label sug_priv _sug_scope; do
       [ -n "$sug_pattern" ] || continue
-      if resolve "$sug_label" >/dev/null 2>&1; then
-        :
+      if cmd="$(resolve "$sug_label")"; then
+        if [ "$sug_priv" = "1" ]; then private_flag "$cmd" >/dev/null || continue; fi
       elif is_matched_app "$sug_label"; then
         # Never turn a private habit into a non-private local-app shortcut.
         [ "$sug_priv" = "1" ] && continue
@@ -252,7 +273,8 @@ main() {
   # Keep one-time destinations together, followed by actions that save a rule.
   MENU_ITEMS=("${SMART[@]}")
   for l in "${SMART[@]}"; do
-    resolve "$l" >/dev/null 2>&1 || continue
+    cmd="$(resolve "$l")" || continue
+    private_flag "$cmd" >/dev/null || continue
     private_item="$(unique_menu_item "$l$PRIV_SUFFIX" private)"
     PRIVATE_ITEMS+=("$private_item")
     PRIVATE_TARGETS+=("$l")
@@ -295,7 +317,7 @@ main() {
     sug_pattern="${SUG_PATTERNS[i]}"; sug_label="${SUG_LABELS[i]}"; sug_priv="${SUG_PRIVS[i]}"
     if cmd="$(resolve "$sug_label")"; then
       if [ "$sug_priv" = "1" ]; then
-        launch "$cmd $(private_flag "$cmd")" "$@"
+        launch_private "$cmd" "$@" || return 1
         [ -n "$rec_bin" ] && "$rec_bin" addrule --pattern "$sug_pattern" --label "$sug_label" --private 1 >/dev/null 2>&1
         notify "Default set: $sug_pattern → $sug_label (private)"
       else
@@ -324,7 +346,7 @@ main() {
     [ "$choice" = "${PRIVATE_ITEMS[i]}" ] || continue
     target="${PRIVATE_TARGETS[i]}"
     cmd="$(resolve "$target")" || return 0
-    launch "$cmd $(private_flag "$cmd")" "$@"
+    launch_private "$cmd" "$@" || return 1
     # Learn the private habit too (so a private default can be offered).
     [ -n "$url" ] && [ -n "$rec_bin" ] && \
       "$rec_bin" record --url "$url" --label "$target" --private 1 >/dev/null 2>&1
