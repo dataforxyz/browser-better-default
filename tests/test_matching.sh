@@ -46,6 +46,31 @@ pf 'brave'                                     '--incognito'
 pf 'firefox -P "default"'                      '--private-window'
 pf 'zen-browser -P "Default (release)"'        '--private-window'
 
+pf 'flatpak run org.mozilla.firefox' '--private-window'
+pf 'floorp -P "Work"' '--private-window'
+pf 'microsoft-edge-stable' '--inprivate'
+pf 'opera' '--private'
+pf 'vivaldi --profile-directory="firefox"' '--incognito'
+for cmd in ardia 'ardia browse open --profile Work' /usr/bin/ardia qutebrowser; do
+  if private_flag "$cmd"; then echo "FAIL: private flag for $cmd"; fail=1; fi
+done
+
+# Capture detached launches without starting a browser.
+if ! (
+  calls=()
+  setsid() { calls+=("$*"); }
+  notify() { :; }
+  cmd="ardia browse open --profile 'Work Space'"
+  launch "$cmd" https://example.org/a https://example.org/b
+  if launch_private "$cmd" https://example.org/private; then exit 1; fi
+  [[ ${#calls[@]} == 2 &&
+     ${calls[0]} == '-f ardia browse open --profile Work Space https://example.org/a' &&
+     ${calls[1]} == '-f ardia browse open --profile Work Space https://example.org/b' ]]
+); then
+  echo "FAIL: Ardia profile launch or private guard"
+  fail=1
+fi
+
 mp() { local got; got="$(menu_prompt "$1")"; [ "$got" = "$2" ] || { printf 'FAIL: menu_prompt %q -> %s (want %s)\n' "$1" "$got" "$2"; fail=1; }; }
 mp 'https://example.com/path?token=secret#frag' 'Open https://example.com/path in…'
 mp '' 'Open link in…'

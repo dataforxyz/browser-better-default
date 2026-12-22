@@ -554,6 +554,46 @@ class EditorDataTest(unittest.TestCase):
             any(s["pattern"] == "docs.example.com/private" for s in saved_data["suggestions"])
         )
 
+    def test_extended_browser_rescan(self):
+        for binary in ("chromium-browser", "vivaldi", "vivaldi-stable", "librewolf",
+                       "zen", "opera", "qutebrowser", "flatpak", "brave-browser"):
+            _make_executable(os.path.join(self.fake_bin, binary))
+        root = os.path.join(self.xdg_config, "vivaldi")
+        os.makedirs(root)
+        with open(os.path.join(root, "Local State"), "w") as state:
+            json.dump({"profile": {"info_cache": {"Profile 2": {"name": "Work"}}}}, state)
+        root = os.path.join(self.home, ".librewolf")
+        os.makedirs(root)
+        with open(os.path.join(root, "profiles.ini"), "w") as ini:
+            ini.write('[Profile0]\nName=100% "$HOME"\n[General]\nName=Ignore\n')
+        root = os.path.join(self.xdg_data, "flatpak", "exports", "share", "applications")
+        os.makedirs(root)
+        with open(os.path.join(root, "org.chromium.Chromium.desktop"), "w") as desktop:
+            desktop.write("[Desktop Entry]\n")
+        result = self._run("rescan", env_extra={"PATH": self.fake_bin})
+        self.assertEqual(result.returncode, 0, result.stderr)
+        lines = self._read_conf("browsers.conf").splitlines()
+        self.assertIn("Chromium|||chromium-browser", lines)
+        self.assertIn("Brave|||brave-browser", lines)
+        self.assertIn('Vivaldi — Work|||vivaldi-stable --profile-directory="Profile 2"', lines)
+        self.assertEqual(sum(line.startswith("Vivaldi") for line in lines), 1)
+        self.assertIn("Zen|||zen", lines)
+        self.assertIn(r'LibreWolf — 100% "$HOME"|||librewolf -P "100% \"\$HOME\""', lines)
+        self.assertIn("Opera|||opera", lines)
+        self.assertIn("qutebrowser|||qutebrowser", lines)
+        self.assertIn("Chromium (Flatpak)|||flatpak run org.chromium.Chromium", lines)
+
+    def test_ardia_rescan(self):
+        _make_executable(os.path.join(self.fake_bin, "ardia"))
+        root = os.path.join(self.xdg_data, "ardia-gpui")
+        os.makedirs(root, exist_ok=True)
+        with open(os.path.join(root, "session.json"), "w") as session:
+            json.dump({"profiles": {"1": {"name": "Work Space"}, "2": {"name": "bad\nline"}}}, session)
+        result = self._run("rescan", env_extra={"PATH": self.fake_bin})
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(result.stdout)["browsers"], ["Ardia", "Ardia — Work Space"])
+        self.assertIn("ardia browse open --profile 'Work Space'", self._read_conf("browsers.conf"))
+
     def test_rescan_merges_and_deduplicates_profiles_like_gtk(self):
         # Put fake chromium and firefox binaries on PATH (and exclude real ones)
         _make_executable(os.path.join(self.fake_bin, "chromium"))

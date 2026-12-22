@@ -39,7 +39,7 @@ done
 
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
-cp -r "$SRC" "$work/ext"
+cp -R "$SRC" "$work/ext"
 # The pinned key gives the unpacked copy its ID. A packed CRX takes its ID from
 # the signing key instead, so drop the manifest key. Chrome reads the policy's
 # update URL only for the first install and the manifest's afterwards, so point
