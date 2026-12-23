@@ -207,7 +207,8 @@ Item {
     stderr: StdioCollector { id: bridgeErrors }
     onExited: function(code, status) {
       setupHistory.bridge = code === 0 && status === 0
-        ? "Installer finished. Restart open browser and web app windows."
+        ? "Restart browsers and web apps. In Ardia, use Settings → Profiles → Extensions → Load Unpacked and select "
+          + root.bridgeInstaller.replace(/install-bridge\.sh$/, "chromium")
         : "Bridge installation failed." + (bridgeErrors.text.trim() ? "\n" + bridgeErrors.text.trim() : "")
       setupHistory.bridgeFailed = code !== 0 || status !== 0
     }

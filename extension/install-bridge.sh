@@ -112,20 +112,35 @@ chrome_installed=0
 for chrome in google-chrome-stable google-chrome; do
   command -v "$chrome" >/dev/null 2>&1 && chrome_installed=1
 done
-# Chrome may not have run yet; its host manifest is ready when it does.
-[ "$chrome_installed" = 0 ] || mkdir -p "$HOME/.config/google-chrome"
-# Standard Chromium-family config dirs — only if the browser is actually present.
-for dir in \
-  "$HOME/.config/chromium" \
-  "$HOME/.config/google-chrome" \
-  "$HOME/.config/BraveSoftware/Brave-Browser" \
-  "$HOME/.config/microsoft-edge" \
-  "$HOME/.config/vivaldi" \
-  "$HOME/.config/opera"; do
-  [ -d "$dir" ] || continue
+config="${XDG_CONFIG_HOME:-$HOME/.config}"
+# Ardia shares one Chromium data directory across its profiles.
+ardia_root="${ARDIA_DATA_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/ardia-gpui}"
+if [ -d "$ardia_root/Chromium" ] || command -v ardia >/dev/null 2>&1; then
+  install_manifest "$ardia_root/Chromium"
+  installed=$((installed + 1))
+  echo "Ardia: in each desired profile, use Settings > Profiles > Extensions > Load Unpacked and select $EXTDIR"
+fi
+
+# Share native profile roots with discovery. Opera has launcher-only entries.
+roots="$(python3 - "$REPO/bin/browser-picker-profiles" "$config" <<'PY'
+import os, runpy, shutil, sys
+browsers = runpy.run_path(sys.argv[1])["CHROMIUM"]
+opera = (("Opera", "opera opera-stable", "opera"),
+         ("Opera Beta", "opera-beta", "opera-beta"),
+         ("Opera Developer", "opera-developer", "opera-developer"))
+seen = set()
+for _, commands, folder in (*browsers, *opera):
+    path = os.path.join(sys.argv[2], folder)
+    if path not in seen and (os.path.isdir(path) or any(map(shutil.which, commands.split()))):
+        print(path)
+        seen.add(path)
+PY
+)"
+while IFS= read -r dir; do
+  [ -n "$dir" ] || continue
   install_manifest "$dir"
   installed=$((installed + 1))
-done
+done <<< "$roots"
 
 # Custom data dirs Chromium web apps run in. Two sources, deduped: (1) --user-data-dir in
 # the web-app .desktop launchers, and (2) any ~/.config/chromium-* dir — some apps use a
@@ -166,11 +181,21 @@ ensure_load_extension() {  # <flags-file>
 echo "Enabling auto-load via browser flags files:"
 migrate_load_extension
 ensure_load_extension "$HOME/.config/chromium-flags.conf"   # primary (plain chromium)
+# Arch's Brave wrapper reads this file even on a fresh installation.
+brave_flags=""
+for brave in brave brave-browser brave-browser-stable; do
+  if command -v "$brave" >/dev/null 2>&1; then
+    brave_flags="$config/brave-flags.conf"
+    ensure_load_extension "$brave_flags"
+    break
+  fi
+done
 # Also extend any other browser flags file that already manages --load-extension (e.g.
 # omarchy's brave setup), so those browsers pick the bridge up too.
 for conf in "$HOME"/.config/*-flags.conf; do
   [ -e "$conf" ] || continue
   [ "$conf" = "$HOME/.config/chromium-flags.conf" ] && continue
+  [ "$conf" = "$brave_flags" ] && continue
   grep -q -- '--load-extension=' "$conf" 2>/dev/null && ensure_load_extension "$conf"
 done
 

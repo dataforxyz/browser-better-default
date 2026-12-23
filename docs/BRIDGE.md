@@ -19,6 +19,32 @@ Restart the browser and web apps. On builds and launchers that support these fla
 (such as Omarchy Chromium and Brave), the extension loads automatically. After creating
 new web-app data directories, rerun the bridge installer if the browser cannot find the host.
 
+## Other native browsers
+
+The installer creates `brave-flags.conf` for stable Brave. Arch's Brave wrapper
+reads it at startup. Fully quit and reopen Brave, then check `brave://extensions`.
+
+The installer registers the host for native Chromium and Ungoogled Chromium,
+Brave (including Beta and Nightly), Chrome and Edge (including Beta and Dev),
+Vivaldi and Snapshot, Helium, Thorium, and Opera (including Beta and Developer).
+Host registration alone does not enable the extension. Where the launcher ignores
+flags, use **Load unpacked** in the extensions manager if available.
+Support depends on the build allowing native messaging and reporting app windows.
+Firefox-family browsers need a different extension and host manifest. Flatpak
+sandboxes need additional host integration and are outside this installer.
+
+## Ardia
+
+The installer registers the native host under
+`$ARDIA_DATA_DIR/Chromium/NativeMessagingHosts`. Ardia's data directory defaults to
+`$XDG_DATA_HOME/ardia-gpui` or `~/.local/share/ardia-gpui`.
+
+Ardia requires manual approval for unpacked extensions. In each profile that needs
+the bridge, open **Settings → Profiles → Extensions → Load Unpacked** and select
+the `extension/chromium` folder printed by the installer. Keep that folder in place.
+Verify **Browser Picker bridge** is enabled in that profile. The same app and popup
+window rules apply. Ordinary tabs and pinned tabs in normal windows stay in Ardia.
+
 ## Google Chrome
 
 Google Chrome ignores `--load-extension`, and Omarchy now uses Chrome as its default
