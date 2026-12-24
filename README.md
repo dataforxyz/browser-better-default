@@ -298,8 +298,8 @@ You can also run `extension/install-bridge.sh` directly after a core install. Re
 and adds the extension to user-level browser flags files. The extension uses Chromium's
 `webNavigation` and `nativeMessaging` permissions to pass eligible links to the local picker.
 
-The installer also sets up Brave's flags file. Ardia requires **Load Unpacked**
-in each profile. See [browser-specific setup](docs/BRIDGE.md#other-native-browsers).
+The installer also sets up Brave's flags file and Ardia's desktop launcher.
+Fully quit Ardia and reopen it from the application menu. See [browser-specific setup](docs/BRIDGE.md#other-native-browsers).
 
 Google Chrome, Omarchy's default browser, ignores those flags files. To add the bridge
 there, choose **Add to Chrome** in the same setup step, or run

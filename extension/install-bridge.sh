@@ -118,7 +118,7 @@ ardia_root="${ARDIA_DATA_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/ardia-gpui}"
 if [ -d "$ardia_root/Chromium" ] || command -v ardia >/dev/null 2>&1; then
   install_manifest "$ardia_root/Chromium"
   installed=$((installed + 1))
-  echo "Ardia: in each desired profile, use Settings > Profiles > Extensions > Load Unpacked and select $EXTDIR"
+  python3 "$REPO/extension/ardia.py" enable
 fi
 
 # Share native profile roots with discovery. Opera has launcher-only entries.

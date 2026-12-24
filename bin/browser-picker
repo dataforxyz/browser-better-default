@@ -24,6 +24,10 @@ launch() {  # <command-string> <urls...> -> run detached
     for url in "$@"; do launch "$cmd" "$url"; done
     return
   fi
+  if [[ "$cmd" == ardia && -x "$HOME/.local/bin/browser-picker-ardia" ]]; then
+    setsid -f "$HOME/.local/bin/browser-picker-ardia" "$@" >/dev/null 2>&1
+    return
+  fi
   eval "setsid -f $cmd \"\$@\"" >/dev/null 2>&1
 }
 

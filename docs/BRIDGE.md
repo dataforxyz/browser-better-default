@@ -39,11 +39,22 @@ The installer registers the native host under
 `$ARDIA_DATA_DIR/Chromium/NativeMessagingHosts`. Ardia's data directory defaults to
 `$XDG_DATA_HOME/ardia-gpui` or `~/.local/share/ardia-gpui`.
 
-Ardia requires manual approval for unpacked extensions. In each profile that needs
-the bridge, open **Settings → Profiles → Extensions → Load Unpacked** and select
-the `extension/chromium` folder printed by the installer. Keep that folder in place.
-Verify **Browser Picker bridge** is enabled in that profile. The same app and popup
-window rules apply. Ordinary tabs and pinned tabs in normal windows stay in Ardia.
+On native Linux installs using `/usr/bin/ardia`, setup creates
+`~/.local/bin/browser-picker-ardia` and points the user’s Ardia desktop entry
+and existing `~/.local/lib/omarchy-ardia-webapps/omarchy-launch-webapp` helper
+at it. The wrapper supplies `--load-extension` at startup. Existing graphics
+flags, URLs and profile selections are preserved. No desktop automation is needed.
+
+**Fully quit Ardia and all its web apps**, then launch from the application menu
+or the updated web-app helper. The first launch determines which extensions
+load for the session. Direct launches via `/usr/bin/ardia`, the Ardia CLI or
+custom launchers can skip the wrapper. For those, use the wrapper for first
+launch or select `extension/chromium` in **Settings → Profiles → Extensions →
+Load Unpacked** for each desired profile. Verify with `ardia call extensions.list`.
+Only links from app and popup windows are eligible.
+
+To undo launcher changes, run `python3 extension/ardia.py disable` before
+removing the plugin, then quit and reopen Ardia.
 
 ## Google Chrome
 
