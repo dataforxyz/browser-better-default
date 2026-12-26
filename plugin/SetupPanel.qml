@@ -37,10 +37,12 @@ Item {
   readonly property string picker: decodeURIComponent(String(Qt.resolvedUrl("../bin/browser-picker")).replace(/^file:\/\//, ""))
 
   function open(payloadJson) {
+    let repair = false
     let duplicateRequest = false
     startSetupOnLoad = false
     try {
       const request = JSON.parse(payloadJson || "{}")
+      repair = request?.extensionRepair === true
       startSetupOnLoad = request?.setup === true
       if (request && typeof request.pattern === "string" && typeof request.url === "string"
           && /^(https?:\/\/|mailto:)/.test(request.url)) {
@@ -61,6 +63,7 @@ Item {
     if (duplicateRequest)
       statusKey = "pendingLink"
     Qt.callLater(syncWindowVisibility)
+    if (repair) Qt.callLater(() => { if (root.opened) editor.reviewExtensions() })
   }
 
   function close() {
@@ -83,7 +86,24 @@ Item {
     setup.running = true
   }
 
+  Timer { id: profileRefresh; interval: 6000; onTriggered: root.refreshChrome() }
+  property string repairFeedback: ""
+  property bool checkingProfiles: false
+
+  BridgeCheck {
+    id: health
+    onReportChanged: {
+      if (!root.checkingProfiles) return
+      root.checkingProfiles = false
+      root.repairFeedback = failed ? "Profile check failed."
+        : "Checked at " + Qt.formatTime(new Date(), "hh:mm:ss") + " · "
+          + (count === 0 ? "all checked browsers look ready." : count + " " + (count === 1 ? "issue" : "issues") + " remaining.")
+    }
+  }
+
   function refreshChrome() {
+    if (!health.running)
+      health.running = true
     if (!chromeStatusWorker.running)
       chromeStatusWorker.running = true
   }
@@ -95,6 +115,7 @@ Item {
   // The policy is root-owned, so sudo needs a terminal for its password. The
   // bridge installer runs first so the native host admits Chrome's extension ID.
   function enableChrome() {
+    repairFeedback = "Finish Chrome setup in the Omarchy terminal, then restart Chrome and recheck."
     Quickshell.execDetached(["omarchy-launch-floating-terminal-with-presentation",
       shellQuote(bridgeInstaller) + " && " + shellQuote(chromePolicy) + " enable"])
     // A reinstall starts from a current policy, so the terminal reports its result.
@@ -210,6 +231,8 @@ Item {
         ? "Fully quit browsers and web apps, then reopen Ardia from the application menu."
         : "Bridge installation failed." + (bridgeErrors.text.trim() ? "\n" + bridgeErrors.text.trim() : "")
       setupHistory.bridgeFailed = code !== 0 || status !== 0
+      root.repairFeedback = setupHistory.bridge
+      root.refreshChrome()
     }
   }
 
@@ -354,6 +377,16 @@ Item {
 
       RulesEditor {
         id: editor
+        extensionWarning: health.warning
+        Timer {
+          interval: 60000
+          running: root.opened
+          repeat: true
+          onTriggered: {
+            if (!health.running)
+              health.running = true
+          }
+        }
         Layout.fillWidth: true
         Layout.fillHeight: true
         document: root.document
@@ -367,22 +400,52 @@ Item {
         setupProfileSyncStatus: setupHistory.profileShortcuts
         setupProfileSyncFailed: setupHistory.profileShortcutsFailed
         defaultHandlerFailed: !setup.running && setupHistory.defaultHandlerFailed
-        bridgeFailed: setupHistory.bridgeFailed
+        bridgeFailed: setupHistory.bridgeFailed || (health.bridgeInstalled && health.bridgeHasIssues)
+        bridgeActionText: health.bridgeReady ? "Reinstall" : "Install extension"
         defaultHandlerStatus: setup.running && root.settingDefaultHandler
           ? strings.t("settingDefaultHandler") : (setupHistory.defaultHandler ? "Last run · " + setupHistory.defaultHandler : "")
-        bridgeStatus: bridgeWorker.running ? "Installing bridge…" : (setupHistory.bridge ? "Last run · " + setupHistory.bridge : "")
+        bridgeStatus: bridgeWorker.running ? "Installing bridge…"
+          : [setupHistory.bridgeFailed ? setupHistory.bridge : "",
+             health.nonChromeSummary() || (setupHistory.bridge ? "Last run · " + setupHistory.bridge : "")].filter(Boolean).join("\n")
         bridgeBusy: bridgeWorker.running
-        chromeAvailable: root.chromeState !== 9
+        chromeAvailable: root.chromeState !== 9 || !!health.report.chrome?.total
+        chromeFailed: health.failed || (health.bridgeInstalled && (health.report.chrome?.attentionCount || 0) > 0)
         chromeActionText: root.chromeState === 4 ? "Update" : root.chromeState === 0 ? "Reinstall" : "Add to Chrome"
-        chromeStatus: root.chromeState === 0 ? "Added to Google Chrome. Restart Chrome and its web apps."
-          : root.chromeWaiting ? "Finish in the terminal window…"
-          : root.chromeState === 4 ? "Chrome's copy is incomplete or older than this plugin."
-          : ""
+        chromeStatus: root.chromeWaiting ? "Finish in the terminal window…"
+          : [root.chromeState === 0 ? "Chrome policy installed." : root.chromeState === 4
+              ? "Update the Chrome policy." : "Add the Chrome policy.",
+             health.summary(health.report.chrome, "Open the affected profile below and allow Chrome to apply the policy, then recheck.")].filter(Boolean).join(" ")
+        bridgeProfiles: health.nonChromeProfileActions
+        chromeProfiles: health.chromeProfileActions
+        repairFeedback: root.repairFeedback
+        onOpenProfileRequested: (browserId, folder, name) => {
+          const display = name || folder
+          root.repairFeedback = "Opening " + browserId + " · " + display + ". Check the bridge, then recheck profiles."
+          Quickshell.execDetached(["bash", "-c",
+            'case "$1" in '
+            + 'chrome) app=$(command -v google-chrome-stable || command -v google-chrome); exec "$app" "--profile-directory=$2" chrome://extensions/ ;; '
+            + 'brave) app=$(command -v brave || command -v brave-browser || command -v brave-browser-stable); exec "$app" "--profile-directory=$2" brave://extensions/ ;; '
+            + 'ardia) if [ -x "$HOME/.local/bin/browser-picker-ardia" ]; then app="$HOME/.local/bin/browser-picker-ardia"; else app=ardia; fi; exec "$app" "--profile-directory=$2" ;; '
+            + '*) app=$(command -v chromium || command -v chromium-browser); exec "$app" "--profile-directory=$2" chrome://extensions/ ;; '
+            + 'esac',
+            "bash", browserId, folder])
+          profileRefresh.restart()
+        }
         onChromePolicyRequested: root.enableChrome()
-        onChromeStatusRequested: root.refreshChrome()
+        onChromeStatusRequested: {
+          root.repairFeedback = ""
+          root.refreshChrome()
+        }
+        onRecheckRequested: {
+          root.checkingProfiles = true
+          root.repairFeedback = "Checking saved browser profiles…"
+          root.refreshChrome()
+        }
         onBridgeInstallRequested: {
-          if (!bridgeWorker.running)
+          if (!bridgeWorker.running) {
+            root.repairFeedback = "Installing web-app bridge…"
             bridgeWorker.running = true
+          }
         }
         onProfileSyncToggled: enabled => root.updateProfileShortcuts(enabled ? "on" : "off")
         onProfileSyncRequested: root.updateProfileShortcuts("sync")

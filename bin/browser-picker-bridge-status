@@ -1,0 +1,382 @@
+#!/usr/bin/env python3
+"""Check saved web-app bridge registrations without starting or modifying browsers."""
+import base64
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import runpy
+import sys
+
+UNPACKED = "jkkcaokngpedfggcpjmmnhljbejiigdf"
+PACKAGED = "phlojjfimhdfobpacjcgkdcocgepkeko"
+HOST_NAME = "com.dataforxyz.browser_picker"
+ARDIA_MARK = "# Browser Picker Ardia launcher"
+ERRORS = (OSError, ValueError, TypeError, AttributeError, KeyError)
+
+# Auto-load browsers supported by extension/install-bridge.sh and chrome-policy.sh.
+PRIMARY = (
+    ("chromium", "Chromium", "chromium", (UNPACKED,), "flags"),
+    ("chrome", "Google Chrome", "google-chrome", (PACKAGED, UNPACKED), "chrome-policy"),
+    ("brave", "Brave", "BraveSoftware/Brave-Browser", (UNPACKED,), "flags"),
+)
+
+OPERA = (
+    ("Opera", "opera opera-stable", "opera"),
+    ("Opera Beta", "opera-beta", "opera-beta"),
+    ("Opera Developer", "opera-developer", "opera-developer"),
+)
+
+LOAD_EXT_RE = re.compile(r"(?:^|\s)--load-extension=(\S+)")
+
+
+def read_json(path):
+    return json.loads(path.read_bytes())
+
+
+def extension_id_for_dir(path):
+    manifest = path / "manifest.json"
+    if not manifest.is_file():
+        return ""
+    try:
+        key = read_json(manifest).get("key")
+        if not isinstance(key, str) or not key:
+            return ""
+        digest = hashlib.sha256(base64.b64decode(key)).hexdigest()[:32]
+        return "".join(chr(ord("a") + int(ch, 16)) for ch in digest)
+    except ERRORS:
+        return ""
+
+
+def issue(profile, extension_ids):
+    entries = {}
+    found = False
+    for filename in ("Preferences", "Secure Preferences"):
+        path = profile / filename
+        if path.exists():
+            found = True
+            settings = read_json(path).get("extensions", {}).get("settings", {})
+            if isinstance(settings, dict):
+                for ext_id in extension_ids:
+                    if ext_id in settings and isinstance(settings[ext_id], dict):
+                        entries[ext_id] = settings[ext_id]
+    if not found:
+        return "preferences unavailable"
+    if not entries:
+        return "missing"
+
+    reasons = []
+    for ext_id in extension_ids:
+        entry = entries.get(ext_id)
+        if not entry:
+            continue
+        if entry.get("disable_reasons") or entry.get("state") == 0:
+            reasons.append("disabled")
+            continue
+        ext_path = Path(entry.get("path") or "")
+        if not ext_path.is_absolute():
+            ext_path = profile / "Extensions" / ext_path
+        if not (ext_path / "manifest.json").is_file():
+            reasons.append("broken extension path")
+            continue
+        return ""
+
+    return "disabled" if "disabled" in reasons else reasons[0] if reasons else "missing"
+
+
+def check_host(base, extension_ids):
+    manifest = base / "NativeMessagingHosts" / f"{HOST_NAME}.json"
+    if not manifest.is_file():
+        return False
+    try:
+        data = read_json(manifest)
+        host_path = Path(data.get("path") or "")
+        origins = data.get("allowed_origins") or []
+        if not host_path.is_file() or not os.access(host_path, os.X_OK):
+            return False
+        return any(f"chrome-extension://{ext_id}/" in origins for ext_id in extension_ids)
+    except ERRORS:
+        return False
+
+
+def check_flags(flags_path):
+    if not flags_path.is_file():
+        return False
+    try:
+        for line in flags_path.read_text(encoding="utf-8", errors="ignore").splitlines():
+            if line.lstrip().startswith("#"):
+                continue
+            for match in LOAD_EXT_RE.finditer(line):
+                for raw in match.group(1).split(","):
+                    if extension_id_for_dir(Path(raw)) == UNPACKED:
+                        return True
+    except OSError:
+        return False
+    return False
+
+
+def check_chrome_policy():
+    policy_dir = Path(os.environ.get("BROWSER_PICKER_CHROME_POLICY_DIR")
+                      or "/etc/opt/chrome/policies/managed")
+    policy = policy_dir / "browser-better-default.json"
+    if not policy.is_file():
+        return False
+    try:
+        data = read_json(policy)
+        entries = data.get("ExtensionInstallForcelist") or []
+        return any(isinstance(item, str) and item.startswith(f"{PACKAGED};") for item in entries)
+    except ERRORS:
+        return False
+
+
+def check_ardia_launcher(home, data_home):
+    wrapper = home / ".local/bin/browser-picker-ardia"
+    if wrapper.is_symlink() or not wrapper.is_file() or not os.access(wrapper, os.X_OK):
+        return False
+    try:
+        if ARDIA_MARK not in wrapper.read_text(encoding="utf-8", errors="ignore").splitlines():
+            return False
+    except OSError:
+        return False
+    desktop = data_home / "applications/ardia.desktop"
+    webapp = home / ".local/lib/omarchy-ardia-webapps/omarchy-launch-webapp"
+    target = str(wrapper)
+    for launcher in (desktop, webapp):
+        if launcher.is_file():
+            try:
+                if target in launcher.read_text(encoding="utf-8", errors="ignore"):
+                    return True
+            except OSError:
+                continue
+    return False
+
+
+def ardia_profile_names(ardia_root):
+    names = {}
+    session = ardia_root / "session.json"
+    if not session.is_file():
+        return names
+    try:
+        profiles = read_json(session).get("profiles", {})
+        if isinstance(profiles, dict):
+            for key, info in profiles.items():
+                if not isinstance(info, dict):
+                    continue
+                name = info.get("name")
+                if not isinstance(name, str) or not name.strip():
+                    continue
+                if key == "default":
+                    names["Default"] = name
+                else:
+                    names[f"Profile {key}"] = name
+                    names[key] = name
+    except ERRORS:
+        pass
+    return names
+
+
+def slugify(folder):
+    return re.sub(r"[^a-z0-9]+", "-", folder.lower()).strip("-")
+
+
+def extra_browsers(config_root):
+    profiles_script = Path(__file__).resolve().parent / "browser-picker-profiles"
+    seen_folders = {folder for _, _, folder, _, _ in PRIMARY}
+    entries = []
+    chromium = ()
+    if profiles_script.is_file():
+        try:
+            chromium = tuple(runpy.run_path(str(profiles_script)).get("CHROMIUM", ()))
+        except Exception:
+            chromium = ()
+    for label, _, folder in (*chromium, *OPERA):
+        if folder in seen_folders:
+            continue
+        seen_folders.add(folder)
+        ext_ids = (PACKAGED, UNPACKED) if folder.startswith("google-chrome") else (UNPACKED, PACKAGED)
+        entries.append((slugify(folder), label, config_root / folder, ext_ids, "manual"))
+    return entries
+
+
+def scan_browser(browser_id, label, base, extension_ids, auto_load, *,
+                 launcher_ok=None, flags_name="", name_overrides=None):
+    local_state = base / "Local State"
+    if not local_state.exists():
+        return None
+    host_ok = check_host(base, extension_ids)
+    try:
+        profiles = read_json(local_state)["profile"]["info_cache"]
+        if not isinstance(profiles, dict):
+            raise TypeError("info_cache is not a dict")
+        problems = []
+        affected = []
+        affected_profiles = []
+        actionable_manual = 0
+        for folder, info in profiles.items():
+            if not isinstance(info, dict):
+                info = {}
+            display = (name_overrides or {}).get(folder) or info.get("name") or folder
+            try:
+                reason = issue(base / folder, extension_ids)
+            except ERRORS:
+                reason = "could not read preferences"
+            if reason:
+                if folder not in ("", ".", "..") and Path(folder).name == folder and (base / folder).is_dir():
+                    affected.append(folder)
+                    affected_profiles.append({"folder": folder, "name": display})
+                problems.append(f"{display} ({folder}): {reason}")
+                if auto_load == "manual" and reason != "missing":
+                    actionable_manual += 1
+        total = len(profiles)
+        installed = total - len(problems)
+        setup_issues = []
+        if not host_ok and (auto_load != "manual" or installed > 0):
+            setup_issues.append("Native messaging host not installed.")
+        if auto_load == "flags" and launcher_ok is False:
+            setup_issues.append(f"Auto-load flag missing in {flags_name}.")
+        elif auto_load == "ardia-wrapper" and launcher_ok is False:
+            setup_issues.append("Ardia startup launcher is not configured.")
+        elif auto_load == "chrome-policy" and launcher_ok is False and problems:
+            setup_issues.append("Chrome managed policy is not installed.")
+
+        attention = (len(problems) + len(setup_issues)) if auto_load != "manual" else (actionable_manual + len(setup_issues))
+        return {
+            "id": browser_id,
+            "label": label,
+            "autoLoad": auto_load,
+            "total": total,
+            "installed": installed,
+            "hostInstalled": host_ok,
+            "launcherConfigured": launcher_ok,
+            "issues": problems,
+            "setupIssues": setup_issues,
+            "affected": affected,
+            "affectedProfiles": affected_profiles,
+            "attentionCount": attention,
+        }
+    except ERRORS:
+        return {
+            "id": browser_id,
+            "label": label,
+            "autoLoad": auto_load,
+            "hostInstalled": host_ok,
+            "launcherConfigured": launcher_ok,
+            "issues": ["Could not read the browser profile list."],
+            "setupIssues": [],
+            "affected": [],
+            "affectedProfiles": [],
+            "attentionCount": 1 if auto_load != "manual" else 0,
+        }
+
+
+def collect():
+    home = Path.home()
+    config_root = Path(os.environ.get("XDG_CONFIG_HOME") or home / ".config")
+    data_home = Path(os.environ.get("XDG_DATA_HOME") or home / ".local/share")
+    ardia_root = Path(os.environ.get("ARDIA_DATA_DIR") or data_home / "ardia-gpui")
+
+    browsers = []
+    by_id = {}
+
+    for browser_id, label, folder, ext_ids, auto_load in PRIMARY:
+        base = config_root / folder
+        launcher_ok = None
+        flags_name = ""
+        if browser_id == "chromium":
+            flags_path = home / ".config/chromium-flags.conf"
+            launcher_ok = check_flags(flags_path)
+            flags_name = flags_path.name
+        elif browser_id == "brave":
+            flags_path = config_root / "brave-flags.conf"
+            launcher_ok = check_flags(flags_path)
+            flags_name = flags_path.name
+        elif browser_id == "chrome":
+            launcher_ok = check_chrome_policy()
+        entry = scan_browser(
+            browser_id, label, base, ext_ids, auto_load,
+            launcher_ok=launcher_ok, flags_name=flags_name,
+        )
+        if entry:
+            browsers.append(entry)
+            by_id[browser_id] = entry
+
+    ardia_entry = scan_browser(
+        "ardia", "Ardia", ardia_root / "Chromium", (UNPACKED,), "ardia-wrapper",
+        launcher_ok=check_ardia_launcher(home, data_home),
+        name_overrides=ardia_profile_names(ardia_root),
+    )
+    if ardia_entry:
+        browsers.append(ardia_entry)
+        by_id["ardia"] = ardia_entry
+
+    for browser_id, label, base, ext_ids, auto_load in extra_browsers(config_root):
+        entry = scan_browser(browser_id, label, base, ext_ids, auto_load)
+        if entry:
+            browsers.append(entry)
+            by_id[browser_id] = entry
+
+    host_bin = home / ".local/bin/browser-picker-host"
+    bridge_installed = (
+        host_bin.exists()
+        or any(
+            b.get("hostInstalled") or b.get("launcherConfigured") is True or b.get("installed", 0) > 0
+            for b in browsers
+        )
+    )
+    attention_count = sum(b.get("attentionCount", 0) for b in browsers)
+
+    result = {
+        "bridgeInstalled": bridge_installed,
+        "attentionCount": attention_count,
+        "chromium": by_id.get("chromium", {}),
+        "chrome": by_id.get("chrome", {}),
+        "brave": by_id.get("brave", {}),
+        "ardia": by_id.get("ardia", {}),
+        "browsers": browsers,
+    }
+    return result
+
+
+def format_summary(report):
+    browsers = report.get("browsers", [])
+    if not browsers:
+        return "Web-app bridge: no Chromium-family browser profiles found yet."
+    parts = []
+    for b in browsers:
+        total = b.get("total")
+        label = b["label"]
+        if total is None:
+            parts.append(f"{label} (unreadable)")
+            continue
+        installed = b.get("installed", 0)
+        notes = []
+        if b.get("issues"):
+            n = len(b["issues"])
+            notes.append(f"{n} {'needs' if n == 1 else 'need'} attention")
+        if b.get("setupIssues"):
+            notes.append("; ".join(b["setupIssues"]))
+        if notes:
+            parts.append(f"{label} {installed}/{total} ({', '.join(notes)})")
+        else:
+            parts.append(f"{label} {installed}/{total} ready")
+    state = "installed" if report.get("bridgeInstalled") else "not installed"
+    return f"Web-app bridge ({state}): " + " · ".join(parts)
+
+
+def main(argv):
+    report = collect()
+    if "--summary" in argv:
+        print(format_summary(report))
+        return 0
+    if "--check" in argv:
+        print(format_summary(report))
+        if not report.get("bridgeInstalled"):
+            return 3
+        return 0 if report.get("attentionCount", 0) == 0 else 1
+    print(json.dumps(report))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

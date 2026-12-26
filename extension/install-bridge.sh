@@ -213,3 +213,8 @@ through Chrome's managed policy, run this in a terminal (it uses sudo):
   $REPO/extension/chrome-policy.sh enable
 EOF
 fi
+
+if [ -f "$REPO/bin/browser-picker-bridge-status" ]; then
+  echo
+  python3 "$REPO/bin/browser-picker-bridge-status" --summary || true
+fi

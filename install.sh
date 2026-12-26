@@ -69,6 +69,7 @@ ln -sf "$REPO/bin/browser-picker-rules"    "$BIN/browser-picker-rules"
 ln -sf "$REPO/bin/browser-picker-recommend"   "$BIN/browser-picker-recommend"
 ln -sf "$REPO/bin/browser-picker-profiles"    "$BIN/browser-picker-profiles"
 ln -sf "$REPO/bin/browser-picker-menu-select" "$BIN/browser-picker-menu-select"
+ln -sf "$REPO/bin/browser-picker-bridge-status" "$BIN/browser-picker-bridge-status"
 
 # Desktop entries: expand @BINDIR@ to the absolute bin path (xdg needs an abs Exec).
 for d in browser-picker browser-picker-rules; do
@@ -139,17 +140,29 @@ Installed browser-picker.
   • Detect profiles: open the rules editor and rescan profiles
   • Config lives in: $CFG
 Click any link to see the picker. Omarchy uses its native menu.
-
-Optional: Chromium/omarchy web-app windows bypass the normal system link handler. To route
-links opened from those app windows through browser-picker too, run:
-  ./install.sh --with-bridge
-See docs/BRIDGE.md first; it installs a native-messaging host and edits browser flags files.
 EOF
 
 if [ "$INSTALL_BRIDGE" = "1" ]; then
   echo
   echo "Installing optional Chromium/omarchy web-app bridge (--with-bridge)..."
   "$REPO/extension/install-bridge.sh"
+else
+  bridge_rc=0
+  bridge_summary="$(python3 "$REPO/bin/browser-picker-bridge-status" --check 2>/dev/null)" || bridge_rc=$?
+  echo
+  if [ "$bridge_rc" = "0" ]; then
+    echo "$bridge_summary"
+  elif [ "$bridge_rc" = "1" ]; then
+    echo "$bridge_summary"
+    echo "To repair or finish bridge setup, rerun ./install.sh --with-bridge or fully quit and reopen affected browsers."
+  else
+    cat <<EOF
+Optional: Chromium/omarchy web-app windows bypass the normal system link handler. To route
+links opened from those app windows through browser-picker too, run:
+  ./install.sh --with-bridge
+See docs/BRIDGE.md first; it installs a native-messaging host and edits browser flags files.
+EOF
+  fi
 fi
 
 if [ -f "$setup_pending" ] && [ "$SET_DEFAULT" = "1" ]; then
