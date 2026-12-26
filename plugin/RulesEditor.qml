@@ -32,7 +32,17 @@ Item {
     property string setupProfileSyncStatus: ""
     property string defaultHandlerStatus: ""
     property string bridgeStatus: ""
+    property string bridgeActionText: "Install extension"
     property bool bridgeBusy: false
+    property string extensionWarning: ""
+    function reviewExtensions() {
+        systemSetupPopup.extras = false;
+        systemSetupPopup.repair = true;
+        systemSetupPopup.open();
+        systemScroll.contentItem.contentY = 0;
+    }
+
+    property bool chromeFailed: false
     property bool bridgeFailed: false
     property bool chromeAvailable: false
     property string chromeStatus: ""
@@ -223,6 +233,11 @@ Item {
     signal profileSyncRequested()
     signal bridgeInstallRequested()
     signal chromePolicyRequested()
+    property string repairFeedback: ""
+    signal recheckRequested()
+    property var bridgeProfiles: []
+    property var chromeProfiles: []
+    signal openProfileRequested(string browserId, string folder, string name)
     signal chromeStatusRequested()
     signal draftDiscarded()
     signal onboardingDismissed()
@@ -1695,6 +1710,36 @@ Item {
         anchors.fill: parent
         anchors.margins: root.contentPadding
         spacing: Style.spacing.lg
+
+        Rectangle {
+            Layout.fillWidth: true
+            visible: root.extensionWarning !== ""
+            implicitHeight: warningRow.implicitHeight + 2 * Style.spacing.sm
+            color: "#ffad27"
+            radius: Style.cornerRadius
+            RowLayout {
+                id: warningRow
+                anchors.centerIn: parent
+                width: parent.width - 2 * Style.spacing.md
+                Text {
+                    Layout.fillWidth: true
+                    text: root.extensionWarning
+                    textFormat: Text.PlainText
+                    wrapMode: Text.Wrap
+                    font.family: root.fontFamily
+                    font.pixelSize: Style.font.bodySmall
+                    font.bold: true
+                    color: "#211400"
+                }
+                Button {
+                    text: "Fix extensions"
+                    foreground: "#211400"
+                    focusable: true
+                    bordered: true
+                    onClicked: root.reviewExtensions()
+                }
+            }
+        }
 
         // 1. Header bar: section tabs + global actions (revert, rescan, add, save)
         RowLayout {
@@ -3980,6 +4025,8 @@ Item {
 
     Controls.Popup {
         id: systemSetupPopup
+        property bool repair: false
+        onClosed: repair = false
         property bool extras: false
         onOpened: root.chromeStatusRequested()
         closePolicy: Controls.Popup.CloseOnEscape
@@ -3999,12 +4046,13 @@ Item {
             spacing: Style.spacing.md
             SetupHeading {
                 Layout.fillWidth: true
-                text: systemSetupPopup.extras ? "3 of 3 · Optional extras" : "1 of 3 · Set up link handling"
+                text: systemSetupPopup.repair ? "Browser extension repairs" : systemSetupPopup.extras ? "3 of 3 · Optional extras" : "1 of 3 · Set up link handling"
                 onCloseRequested: systemSetupPopup.close()
             }
             Text {
                 Layout.fillWidth: true
-                text: systemSetupPopup.extras ? "Choose the extras that fit how you work."
+                text: systemSetupPopup.repair ? (root.extensionWarning || "Review browser profiles and recheck after repairs.")
+                    : systemSetupPopup.extras ? "Choose the extras that fit how you work."
                     : "Choose which links open through Browser Better Default."
                 textFormat: Text.PlainText
                 wrapMode: Text.Wrap
@@ -4013,6 +4061,16 @@ Item {
                 font.pixelSize: Style.font.bodySmall
             }
             PanelSeparator { Layout.fillWidth: true; foreground: root.foreground }
+            Text {
+                Layout.fillWidth: true
+                visible: !systemSetupPopup.extras && text !== ""
+                text: root.repairFeedback
+                textFormat: Text.PlainText
+                wrapMode: Text.Wrap
+                color: root.accent
+                font.family: root.fontFamily
+                font.pixelSize: Style.font.bodySmall
+            }
             Controls.ScrollView {
                 id: systemScroll
                 Layout.fillWidth: true
@@ -4034,7 +4092,7 @@ Item {
 
                     SetupAction {
                         Layout.fillWidth: true
-                        visible: !systemSetupPopup.extras
+                        visible: !systemSetupPopup.repair && !systemSetupPopup.extras
                         title: "Open links with Browser Better Default"
                         description: "Set Browser Better Default as your default so most links you click go through it. If no rule matches, it asks where to open the link unless you’ve chosen a default profile."
                         actionText: "Set as default"
@@ -4042,28 +4100,67 @@ Item {
                         failed: root.defaultHandlerFailed
                         onActivated: root.setupRequested(false)
                     }
-                    PanelSeparator { visible: !systemSetupPopup.extras; Layout.fillWidth: true; foreground: root.foreground }
+                    PanelSeparator { visible: !systemSetupPopup.repair && !systemSetupPopup.extras; Layout.fillWidth: true; foreground: root.foreground }
+                    Button {
+                        visible: !systemSetupPopup.extras
+                        text: "Recheck browser profiles"
+                        foreground: root.accent
+                        onClicked: root.recheckRequested()
+                    }
                     SetupAction {
                         Layout.fillWidth: true
                         visible: !systemSetupPopup.extras
-                        title: "Open links from web apps"
-                        description: "When you click a link in a Chromium web app like WhatsApp, the extension sends it to Browser Better Default so your rules decide where it opens. Without the extension, the link can open in the web app’s current browser profile."
-                        actionText: "Install extension"
+                        repair: systemSetupPopup.repair
+                        keepActionText: true
+                        title: systemSetupPopup.repair ? "Chromium, Brave & Ardia" : "Open links from web apps"
+                        description: repair ? "" : "When you click a link in a Chromium, Brave, or Ardia web app like WhatsApp, the extension sends it to Browser Better Default so your rules decide where it opens. Without the extension, the link can open in the web app’s current browser profile."
+                        actionText: root.bridgeActionText
                         helpUrl: root.docsUrl + "/blob/HEAD/docs/BRIDGE.md"
                         status: root.bridgeStatus
                         failed: !root.bridgeBusy && root.bridgeFailed
                         onActivated: root.bridgeInstallRequested()
                     }
+                    Flow {
+                        Layout.fillWidth: true
+                        visible: systemSetupPopup.repair && root.bridgeProfiles.length > 0
+                        spacing: Style.spacing.xs
+                        Repeater {
+                            model: root.bridgeProfiles
+                            delegate: Button {
+                                required property var modelData
+                                text: "Open " + modelData.browserLabel + " · " + modelData.name
+                                foreground: root.accent
+                                onClicked: root.openProfileRequested(modelData.browserId, modelData.folder, modelData.name)
+                            }
+                        }
+                    }
                     PanelSeparator { visible: !systemSetupPopup.extras && root.chromeAvailable; Layout.fillWidth: true; foreground: root.foreground }
                     SetupAction {
                         Layout.fillWidth: true
                         visible: !systemSetupPopup.extras && root.chromeAvailable
-                        title: "Open links from Google Chrome web apps"
-                        description: "Google Chrome ignores the extension setup above, and Omarchy web apps run in Chrome. This adds the extension to every Chrome profile through a Chrome policy, the same way Omarchy adds its own extensions. A terminal opens and asks for your password, because the policy lives in system folders."
+                        repair: systemSetupPopup.repair
+                        keepActionText: true
+                        title: repair ? "Google Chrome" : "Open links from Google Chrome web apps"
+                        description: repair ? "Changing Chrome policy requires your password in a terminal." : "Google Chrome ignores the extension setup above, and Omarchy web apps run in Chrome. This adds the extension to every Chrome profile through a Chrome policy, the same way Omarchy adds its own extensions. A terminal opens and asks for your password, because the policy lives in system folders."
                         actionText: root.chromeActionText
                         helpUrl: root.docsUrl + "/blob/HEAD/docs/BRIDGE.md#google-chrome"
+                        failed: root.chromeFailed
                         status: root.chromeStatus
                         onActivated: root.chromePolicyRequested()
+                    }
+                    Flow {
+                        Layout.fillWidth: true
+                        visible: systemSetupPopup.repair && root.chromeProfiles.length > 0
+                        spacing: Style.spacing.xs
+                        Repeater {
+                            model: root.chromeProfiles
+                            delegate: Button {
+                                required property var modelData
+                                text: "Open " + modelData.name
+                                foreground: root.accent
+                                onClicked: root.openProfileRequested("chrome", modelData.folder, modelData.name)
+                            }
+                        }
                     }
                     SetupAction {
                         Layout.fillWidth: true
@@ -4106,13 +4203,15 @@ Item {
                     }
                 }
                 Button {
-                    text: systemSetupPopup.extras ? "Finish" : "Next"
+                    text: systemSetupPopup.repair ? "Done" : systemSetupPopup.extras ? "Finish" : "Next"
                     selected: true
-                    tooltipText: systemSetupPopup.extras ? "Close recommended setup" : "Continue to recommended app rules"
+                    tooltipText: systemSetupPopup.repair ? "Close repairs" : systemSetupPopup.extras ? "Close recommended setup" : "Continue to recommended app rules"
                     bordered: true
                     focusable: true
                     onClicked: {
-                        if (systemSetupPopup.extras) {
+                        if (systemSetupPopup.repair) {
+                            systemSetupPopup.close()
+                        } else if (systemSetupPopup.extras) {
                             root.finishRecommendedSetup()
                         } else {
                             systemSetupPopup.close()
@@ -4169,6 +4268,8 @@ Item {
         property string helpUrl: ""
         property string status: ""
         property bool failed: false
+        property bool repair: false
+        property bool keepActionText: false
         property bool showDetails: false
         readonly property int detailStart: status.indexOf("\n")
         signal activated()
@@ -4188,8 +4289,8 @@ Item {
                 font.bold: true
             }
             Button {
-                text: action.failed ? "Retry" : action.actionText
-                Accessible.name: action.failed ? "Retry " + action.title : action.actionText
+                text: action.failed && !action.repair && !action.keepActionText ? "Retry" : action.actionText
+                Accessible.name: action.failed && !action.repair && !action.keepActionText ? "Retry " + action.title : action.actionText
                 fontSize: Style.font.caption
                 bordered: true
                 focusable: true
@@ -4200,6 +4301,7 @@ Item {
         }
         Text {
             Layout.fillWidth: true
+            visible: text !== ""
             text: action.description
             textFormat: Text.PlainText
             wrapMode: Text.Wrap
@@ -4208,7 +4310,7 @@ Item {
             font.pixelSize: Style.font.bodySmall
         }
         SetupHelp {
-            visible: action.helpUrl !== ""
+            visible: !action.repair && action.helpUrl !== ""
             text: "Read more about the extension ↗"
             url: action.helpUrl
         }
@@ -4218,12 +4320,12 @@ Item {
             text: action.detailStart < 0 ? action.status : action.status.slice(0, action.detailStart)
             textFormat: Text.PlainText
             wrapMode: Text.Wrap
-            color: action.failed ? root.disabledTint : root.accent
+            color: action.repair && action.failed ? "#ffad27" : action.failed ? root.urgent : root.accent
             font.family: root.fontFamily
             font.pixelSize: Style.font.caption
         }
         Button {
-            visible: action.detailStart >= 0
+            visible: !action.repair && action.detailStart >= 0
             text: action.showDetails ? "Hide details" : "Show details"
             foreground: root.accent
             horizontalPadding: 0
@@ -4233,13 +4335,13 @@ Item {
         }
         TextEdit {
             Layout.fillWidth: true
-            visible: action.showDetails && action.detailStart >= 0
+            visible: (action.repair || action.showDetails) && action.detailStart >= 0
             text: visible ? action.status.slice(action.detailStart + 1) : ""
             textFormat: TextEdit.PlainText
             readOnly: true
             selectByMouse: true
             wrapMode: TextEdit.Wrap
-            color: root.disabledTint
+            color: root.foreground
             font.family: root.fontFamily
             font.pixelSize: Style.font.caption
         }

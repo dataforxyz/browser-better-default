@@ -19,6 +19,15 @@ Restart the browser and web apps. On builds and launchers that support these fla
 (such as Omarchy Chromium and Brave), the extension loads automatically. After creating
 new web-app data directories, rerun the bridge installer if the browser cannot find the host.
 
+### Status detection
+
+Run `browser-picker-bridge-status --summary` (or `--check`) to inspect saved profile
+registrations, native host manifests, and auto-load launchers across Chromium, Google
+Chrome, Brave, Ardia, and other native Chromium-family browsers without starting or
+modifying any browser. `./install.sh`, `extension/install-bridge.sh`, and the Omarchy
+setup panel use it to detect whether the bridge is already installed and flag profiles
+that still need attention.
+
 ## Other native browsers
 
 The installer creates `brave-flags.conf` for stable Brave. Arch's Brave wrapper

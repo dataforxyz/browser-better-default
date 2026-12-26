@@ -56,7 +56,7 @@ and remembers the decisions you want to make permanent.
 
 - **Picker on every link** — choose a browser + profile (or matching local desktop/web app) from a menu (Omarchy Quattro’s native menu, Walker, or your `BROWSER_PICKER_MENU`); the prompt shows the target URL (without query/fragment noise).
 - **Browser profiles in the app launcher** — in **Settings**, choose **Sync now** to add missing Chromium, Firefox, and Zen shortcuts. Turn on **Sync automatically** to add them during the picker's link-opening profile scan. Existing shortcuts are kept.
-- **Optional bar icon** — the Browser Picker icon is hidden by default. Turn on **Show bar icon** in **Settings** to add it to the bar.
+- **Optional bar icon** — the Browser Picker icon is hidden by default. Turn on **Show bar icon** in **Settings** to add it to the bar. When the web-app bridge is installed, a warning badge appears even while the regular icon is hidden if Chromium, Google Chrome, Brave, or Ardia profiles need attention. Click it to open Extension Repairs, inspect affected profiles, and recheck after fixes.
 - **Local apps & web apps** — automatically offers installed desktop apps when a web URL maps to them (including **T3 Code** `app.t3.codes` thread/prompt links, Spotify, Zoom, Slack, Telegram, Discord, Linear, Notion, Figma, Microsoft Teams, Steam, Signal, Matrix) plus installed Omarchy / Chromium `--app=` web apps and custom entries in `apps.conf`. Matching apps appear only for relevant URLs, work with smart-default rules and habit learning, and never clutter unrelated links.
 - **Smart defaults** — rules like `github.com/myorg/myrepo → Chromium (Work)` open
   directly, no menu. Plain text matches on **path/host boundaries** (covers a URL *and its
@@ -190,6 +190,7 @@ rm -f ~/.local/bin/browser-picker \
       ~/.local/bin/browser-picker-recommend \
       ~/.local/bin/browser-picker-profiles \
       ~/.local/bin/browser-picker-menu-select \
+      ~/.local/bin/browser-picker-bridge-status \
       ~/.local/bin/browser-picker-host \
       ~/.local/share/applications/browser-picker.desktop \
       ~/.local/share/applications/browser-picker-rules.desktop \
