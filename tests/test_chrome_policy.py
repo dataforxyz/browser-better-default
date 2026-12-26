@@ -106,6 +106,25 @@ with tempfile.TemporaryDirectory() as home:
         "BROWSER_PICKER_CHROME_POLICY_DIR": str(home / "policy"),
         "BROWSER_PICKER_CHROME_SHARE_DIR": str(home / "share"),
     })
+    env.pop("ARDIA_DATA_DIR", None)
+    system = home / "system"
+    env["XDG_DATA_DIRS"] = str(system)
+    entry = system / "applications/ardia.desktop"
+    entry.parent.mkdir(parents=True)
+    desktop = "[Desktop Entry]\nExec=/usr/bin/ardia --gpu %U\n"
+    entry.write_text(desktop)
+    helper = home / ".local/lib/omarchy-ardia-webapps/omarchy-launch-webapp"
+    helper.parent.mkdir(parents=True)
+    script = '#!/bin/sh\nexec /usr/bin/ardia --profile-directory="$profile" --app="$url"\n'
+    helper.write_text(script)
+    helper.chmod(0o755)
+    ardia = fake_bin / "ardia"
+    ardia.symlink_to(chrome)
+    (fake_bin / "brave").symlink_to(chrome)
+    folders = ("vivaldi-snapshot", "microsoft-edge-beta", "BraveSoftware/Brave-Browser-Nightly",
+               "net.imput.helium", "thorium", "opera-developer", "google-chrome-unstable")
+    for folder in folders:
+        (home / ".config" / folder).mkdir(parents=True)
     result = run([ROOT / "extension/install-bridge.sh"], env)
     # Chrome has not run yet, but its host manifest is ready, admitting both IDs.
     host = json.loads(
@@ -113,6 +132,33 @@ with tempfile.TemporaryDirectory() as home:
     )
     assert ext_id in " ".join(host["allowed_origins"]), host
     assert len(host["allowed_origins"]) == 2
+    manifest = "Chromium/NativeMessagingHosts/com.dataforxyz.browser_picker.json"
+    assert json.loads((home / ".local/share/ardia-gpui" / manifest).read_text()) == host
+    wrapper = home / ".local/bin/browser-picker-ardia"
+    local = home / ".local/share/applications/ardia.desktop"
+    assert os.access(wrapper, os.X_OK) and str(SRC) in wrapper.read_text()
+    assert local.read_text().endswith(desktop.replace("/usr/bin/ardia", str(wrapper)))
+    assert helper.read_text() == script.replace("/usr/bin/ardia", str(wrapper))
+    assert os.access(helper, os.X_OK) and entry.read_text() == desktop
+    run([sys.executable, ROOT / "extension/ardia.py", "disable"], env)
+    assert not local.exists() and not wrapper.exists() and helper.read_text() == script
+    local.write_text(desktop)
+    for _ in range(2):
+        run([sys.executable, ROOT / "extension/ardia.py", "enable"], env)
+    assert local.read_text() == desktop.replace("/usr/bin/ardia", str(wrapper))
+    run([sys.executable, ROOT / "extension/ardia.py", "disable"], env)
+    assert local.read_text() == desktop
+
+    env["XDG_DATA_HOME"] = str(home / "custom data")
+    run([ROOT / "extension/install-bridge.sh"], env)
+    assert json.loads((home / "custom data/ardia-gpui" / manifest).read_text()) == host
+    env["ARDIA_DATA_DIR"] = str(home / "Ardia override")
+    run([ROOT / "extension/install-bridge.sh"], env)
+    assert json.loads((home / "Ardia override" / manifest).read_text()) == host
+    for folder in (*folders, "BraveSoftware/Brave-Browser"):
+        path = home / ".config" / folder / Path(manifest).relative_to("Chromium")
+        assert json.loads(path.read_text()) == host
+    assert (home / ".config/brave-flags.conf").read_text() == f"--load-extension={SRC}\n"
     assert "chrome-policy.sh enable" in result.stdout, result.stdout
 
 print("chrome policy: ok")
