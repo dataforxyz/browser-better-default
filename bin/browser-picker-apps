@@ -681,7 +681,7 @@ def expand_desktop_exec(tokens, target_uri):
     return argv
 
 
-_DESKTOP_KEYS = {"Name", "Exec", "TryExec", "MimeType", "Hidden", "NoDisplay", "Type"}
+_DESKTOP_KEYS = {"Name", "Exec", "TryExec", "MimeType", "Hidden", "NoDisplay", "Type", "StartupWMClass"}
 
 
 def _read_desktop_entry_section(path):
@@ -913,6 +913,7 @@ def scan_desktop_entries(app_dirs=None, mimeapps_defaults=None, mimeapps_added=N
                 "tokens": tokens,
                 "try_exec": try_exec,
                 "no_display": no_display,
+                "wm_class": unescape_desktop_string(de.get("StartupWMClass", "")),
                 "schemes": schemes,
                 "rank": d_rank,
             }
@@ -1769,7 +1770,13 @@ def match_url(url, registry):
         if not argv:
             continue
         matches.append(
-            {"label": label, "kind": "native", "target": target_uri, "argv": argv}
+            {
+                "label": label,
+                "kind": "native",
+                "target": target_uri,
+                "argv": argv,
+                "window_classes": [app["desktop"].get("wm_class", ""), app["desktop"]["id"].removesuffix(".desktop")],
+            }
         )
         seen.add(label)
 
@@ -1832,6 +1839,25 @@ def launch_argv(argv):
         start_new_session=True,
         env=env,
     )
+
+
+def raise_window_hyprland(classes):
+    """Show an app's open window. Wayland apps can't reveal themselves from a hidden workspace."""
+    wanted = {c.casefold() for c in classes if c}
+    if not wanted or not os.environ.get("HYPRLAND_INSTANCE_SIGNATURE") or not shutil.which("hyprctl"):
+        return
+    try:
+        clients = json.loads(subprocess.check_output(["hyprctl", "clients", "-j"], timeout=2))
+        windows = [c for c in clients if c["mapped"] and c["class"].casefold() in wanted]
+        if not windows:
+            return  # A newly started app opens its own window.
+        # Most recently focused first; -1 means never focused.
+        window = min(windows, key=lambda c: (c["focusHistoryID"] < 0, c["focusHistoryID"]))
+        target = json.dumps("address:" + window["address"])
+        subprocess.run(["hyprctl", "dispatch", "hl.dsp.focus({window=" + target + "})"],
+                       timeout=2, capture_output=True)
+    except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError, AttributeError):
+        pass  # The link was already handed to the app.
 
 
 def _opt(argv, name):
@@ -1904,6 +1930,7 @@ def main(argv):
             return 0
         try:
             launch_argv(entry["argv"])
+            raise_window_hyprland(entry.get("window_classes", ()))
             return 0
         except OSError:
             return 1
