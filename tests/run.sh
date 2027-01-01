@@ -40,6 +40,7 @@ python3 -m py_compile \
 
 echo "== bash unit tests =="
 bash "$HERE/test_matching.sh"
+bash "$HERE/test_menu_select.sh"
 bash "$HERE/test_install.sh"
 bash "$HERE/test_picker_apps.sh"
 

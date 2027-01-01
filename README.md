@@ -216,6 +216,8 @@ where the bridge installer wrote it. If you enabled it for Google Chrome, run
 
 - On Omarchy Quattro, the included shell provides `omarchy-menu-select`; the installer
   adds a small adapter and gives it a 720px width and 600px maximum height by default.
+  The adapter stops waiting after 120 seconds, even if the menu is still open.
+  Set `BROWSER_PICKER_MENU_TIMEOUT` to change the duration (in seconds).
   Walker is the fallback on other desktops. Other menus can be wired with
   `BROWSER_PICKER_MENU`, for example:
 

@@ -8,4 +8,9 @@ command -v omarchy-menu-select >/dev/null 2>&1 || {
   printf 'browser-picker: omarchy-menu-select is unavailable\n' >&2
   exit 127
 }
-omarchy-menu-select "${BROWSER_PICKER_PROMPT%…}" "${options[@]}" -- --width "${BROWSER_PICKER_MENU_WIDTH:-720}" --maxheight "${BROWSER_PICKER_MENU_MAXHEIGHT:-600}"
+# A shell restart can leave the selector waiting forever for its completion file.
+timeout "${BROWSER_PICKER_MENU_TIMEOUT:-120}" omarchy-menu-select "${BROWSER_PICKER_PROMPT%…}" "${options[@]}" -- --width "${BROWSER_PICKER_MENU_WIDTH:-720}" --maxheight "${BROWSER_PICKER_MENU_MAXHEIGHT:-600}"
+status=$?
+# Treat an expired picker like a dismissed menu.
+[[ $status == 124 ]] && exit 1
+exit "$status"
