@@ -45,6 +45,7 @@ bash "$HERE/test_picker_apps.sh"
 
 echo "== python unit tests =="
 python3 "$HERE/test_apps.py"
+python3 "$HERE/test_ardia_open.py"
 python3 "$HERE/test_rules.py"
 python3 "$HERE/test_editor_data.py"
 python3 "$HERE/test_recommend.py"

@@ -9,6 +9,7 @@ import json
 import os
 import shlex
 import shutil
+import subprocess
 import sys
 
 CONF = os.path.join(
@@ -210,7 +211,48 @@ def rescan():
     return added, len(lines)
 
 
+def focus_ardia_hyprland():
+    # Ardia can report focus while Wayland still has the calling app in front.
+    # Never guess which window to raise if multiple Ardia windows are mapped.
+    if not os.environ.get("HYPRLAND_INSTANCE_SIGNATURE") or not shutil.which("hyprctl"):
+        return
+    try:
+        clients = json.loads(subprocess.check_output(["hyprctl", "clients", "-j"], timeout=2))
+        if sum(c["class"] == "ardia" and c["mapped"] for c in clients) == 1:
+            subprocess.run(["hyprctl", "dispatch", 'hl.dsp.focus({window="class:^(ardia)$"})'],
+                           timeout=2, capture_output=True)
+    except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError):
+        pass  # The link already opened.
+
+
+def open_ardia(command, urls):
+    """Resolve the saved name at launch time. The browse API opens background tabs."""
+    def ardia(*args):
+        return json.loads(subprocess.check_output(["ardia", *args, "--json"], timeout=10))
+
+    try:
+        *prefix, name = shlex.split(command)
+        if prefix != ["ardia", "browse", "open", "--profile"]:
+            return 1
+        profiles = ardia("call", "profiles.list")
+        profile, = [p["id"] for p in profiles if p["name"] == name]
+        windows = [w for w in ardia("windows") if w["kind"] == "normal"]
+        window = max(windows, key=lambda w: (w["profile"] == profile, w["focused"]))
+        target = "window=" + window["id"]
+        if window["profile"] != profile:
+            ardia("call", "windows.switchProfile", "-p", target, "-p", "profile=" + profile)
+        ardia("tabs", "open", "--window", window["id"], "--profile", profile,
+              "--activate", *(urls or ["ardia://newtab"]))
+        ardia("call", "windows.focus", "-p", target)
+        focus_ardia_hyprland()
+    except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError):
+        return 1
+    return 0
+
+
 def main(argv):
+    if argv[:1] == ["open-ardia"] and len(argv) >= 2:
+        return open_ardia(argv[1], argv[2:])
     quiet = "--quiet" in argv
     cmd = next((a for a in argv if not a.startswith("-")), "rescan")
     if cmd not in ("rescan", "scan"):
