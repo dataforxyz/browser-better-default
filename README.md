@@ -1,4 +1,4 @@
-# browser-better-default
+# Browser Better Default
 
 A Linux link picker that lets you choose a **browser profile, desktop app, or installed
 web app**. Set smart defaults to open recurring links directly in your preferred app
@@ -33,6 +33,7 @@ Built for [Omarchy Quattro](https://omarchy.org) / Hyprland with its native menu
 
 ![CI](https://github.com/dataforxyz/browser-better-default/actions/workflows/ci.yml/badge.svg)
 ![wayland](https://img.shields.io/badge/wayland-friendly-blue)
+[![Omarchy Plugin Marketplace](https://img.shields.io/badge/Omarchy-Plugin_Marketplace-blue)](https://plugins.omarchy.org/plugin.html?id=browser-better-default)
 
 <p align="center">
   <img src="assets/picker.png" alt="The picker menu" height="300">
