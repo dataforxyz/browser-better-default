@@ -43,8 +43,9 @@ their profiles:
   channels include Chrome Beta/Dev, Edge Beta/Dev, Brave Beta/Nightly and Vivaldi Snapshot.
 - **Ardia** offers its default launcher and uniquely named profiles from
   `$XDG_DATA_HOME/ardia-gpui/session.json` (default data directory `~/.local/share`).
-  Named links use `ardia browse open --profile NAME` and require the running browser
-  and its CLI. Private launches are blocked. Rescan after creating profiles.
+  The picker resolves saved profile names through the running browser’s CLI, opens
+  links in active tabs and focuses the window. Ardia must be running with
+  CLI control enabled. Private launches are blocked. Rescan after creating profiles.
 - **Firefox family** reads `profiles.ini` for Firefox, Zen, LibreWolf, Waterfox,
   Floorp, Firedragon and GNU IceCat.
 - **Launcher only** includes Firefox ESR, Developer Edition and Nightly, Opera

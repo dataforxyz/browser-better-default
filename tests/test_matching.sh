@@ -58,14 +58,14 @@ done
 # Capture detached launches without starting a browser.
 if ! (
   calls=()
-  setsid() { calls+=("$*"); }
+  helper_bin() { echo mock_profiles; }
+  mock_profiles() { calls+=("$*"); }
   notify() { :; }
   cmd="ardia browse open --profile 'Work Space'"
   launch "$cmd" https://example.org/a https://example.org/b
   if launch_private "$cmd" https://example.org/private; then exit 1; fi
-  [[ ${#calls[@]} == 2 &&
-     ${calls[0]} == '-f ardia browse open --profile Work Space https://example.org/a' &&
-     ${calls[1]} == '-f ardia browse open --profile Work Space https://example.org/b' ]]
+  [[ ${#calls[@]} == 1 &&
+     ${calls[0]} == "open-ardia $cmd https://example.org/a https://example.org/b" ]]
 ); then
   echo "FAIL: Ardia profile launch or private guard"
   fail=1

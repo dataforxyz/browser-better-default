@@ -19,10 +19,14 @@ resolve() {  # label -> command string (looks in ENTRIES)
 
 launch() {  # <command-string> <urls...> -> run detached
   local cmd="$1"; shift
-  if [[ "$cmd" == "ardia browse open --profile "* && $# -gt 1 ]]; then
-    local url
-    for url in "$@"; do launch "$cmd" "$url"; done
-    return
+  if [[ "$cmd" == "ardia browse open --profile "* ]]; then
+    local helper
+    if ! helper="$(helper_bin browser-picker-profiles)" ||
+       ! "$helper" open-ardia "$cmd" "$@"; then
+      notify "Could not open the Ardia profile. Check that Ardia is running and CLI control is enabled."
+      return 1
+    fi
+    return 0
   fi
   if [[ "$cmd" == ardia && -x "$HOME/.local/bin/browser-picker-ardia" ]]; then
     setsid -f "$HOME/.local/bin/browser-picker-ardia" "$@" >/dev/null 2>&1
@@ -372,7 +376,7 @@ main() {
   fi
 
   cmd="$(resolve "$choice")" || return 0
-  launch "$cmd" "$@"
+  launch "$cmd" "$@" || return 1
 
   # Quietly learn this regular-window pick so the picker can offer a default once you repeat it.
   [ -n "$url" ] && [ -n "$rec_bin" ] && \
