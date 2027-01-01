@@ -122,11 +122,11 @@ Without any configuration, `browser-picker-apps` automatically discovers:
   - **T3 Code** (`app.t3.codes/threads/<env>/<thread>`, `app.t3.codes/new`, prompt links → `t3code://…`)
   - **Spotify** (`open.spotify.com` → `spotify:…`)
   - **Zoom** (`*.zoom.us/j/…`, `/w/…`, `/s/…`, `/wc/join/…` → `zoommtg://…`)
-  - **Slack** (`app.slack.com/client/…`, `*.slack.com/archives/…` → `slack://…`). Message links without `team=` need the workspace to be signed in to the Slack app, because its ID is read from Slack's local state.
+  - **Slack** (`app.slack.com/client/…`, `*.slack.com/archives/…`, `/team/…`, `/files/…` → `slack://…`). Workspace links without `team=` need the workspace to be signed in to the Slack app, because its ID is read from Slack's local state.
   - **Telegram** (`t.me/…` → `tg://…`)
   - **Discord** (`discord.com/channels/…`, `discord.gg/…` → `discord://…`)
   - **Linear**, **Notion**, **Figma**, **Microsoft Teams**, **Steam**, **Signal**, **Matrix** (`matrix.to`)
-- **Installed Omarchy / Chromium web apps** (`.desktop` entries launching `omarchy-launch-webapp <url> …` or Chromium-family `--app=<url>`), shown as `<Name> — Web App` only when a link matches that app's host. (Chromium `--app-id=` shortcuts do not store URLs in their `.desktop` files; add those in `apps.conf` if needed.)
+- **Installed Omarchy / Chromium web apps** (`.desktop` entries launching `omarchy-launch-webapp <url> …` or Chromium-family `--app=<url>`), shown as `<Name> — Web App` only when a link matches that app's host. Google Maps, YouTube, Discord, X and Spotify web apps also match their short links and alternate addresses, such as `youtu.be` and `maps.app.goo.gl`. A rule in `rules.conf` only opens the addresses its own pattern covers. (Chromium `--app-id=` shortcuts do not store URLs in their `.desktop` files; add those in `apps.conf` if needed.)
 
 To inspect what is detected on your machine:
 
