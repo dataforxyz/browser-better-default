@@ -122,7 +122,7 @@ Without any configuration, `browser-picker-apps` automatically discovers:
   - **T3 Code** (`app.t3.codes/threads/<env>/<thread>`, `app.t3.codes/new`, prompt links → `t3code://…`)
   - **Spotify** (`open.spotify.com` → `spotify:…`)
   - **Zoom** (`*.zoom.us/j/…`, `/w/…`, `/s/…`, `/wc/join/…` → `zoommtg://…`)
-  - **Slack** (`app.slack.com/client/…`, `*.slack.com/archives/…` → `slack://…`)
+  - **Slack** (`app.slack.com/client/…`, `*.slack.com/archives/…` → `slack://…`). Message links without `team=` need the workspace to be signed in to the Slack app, because its ID is read from Slack's local state.
   - **Telegram** (`t.me/…` → `tg://…`)
   - **Discord** (`discord.com/channels/…`, `discord.gg/…` → `discord://…`)
   - **Linear**, **Notion**, **Figma**, **Microsoft Teams**, **Steam**, **Signal**, **Matrix** (`matrix.to`)
