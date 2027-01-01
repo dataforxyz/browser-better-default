@@ -66,6 +66,8 @@ UUID_RE = re.compile(
 SPOTIFY_INTL_RE = re.compile(r"^intl-[a-z]{2}(?:-[a-z0-9]+)?\Z", re.IGNORECASE)
 SLACK_TEAM_RE = re.compile(r"^[TE][A-Z0-9]+\Z")
 SLACK_CHANNEL_RE = re.compile(r"^[CDG][A-Z0-9]+\Z")
+SLACK_USER_RE = re.compile(r"^[UW][A-Z0-9]+\Z")
+SLACK_FILE_RE = re.compile(r"^F[A-Z0-9]+\Z")
 SLACK_TS_RE = re.compile(r"^\d{10}\.\d{6,}\Z")
 SLACK_P_TS_RE = re.compile(r"^p(\d{10})(\d{6,})\Z")
 SHELL_BINS = {"sh", "bash", "dash", "zsh", "ksh", "ash", "fish"}
@@ -1134,20 +1136,29 @@ def _convert_slack(url, parsed, scheme):
                 if m:
                     params.append(("message", f"{m.group(1)}.{m.group(2)}"))
         return f"{scheme}://channel?{urllib.parse.urlencode(params)}"
-    if len(segs) >= 2 and segs[0] == "archives" and SLACK_CHANNEL_RE.match(segs[1]):
-        # Slack's "Copy link" omits team=, so look the workspace up in the app's own state.
-        team = qparams["team"][0] if "team" in qparams else _slack_team_for_host(host)
-        if not SLACK_TEAM_RE.match(team):
-            return None
-        params = [("team", team), ("id", segs[1])]
-        if len(segs) >= 3:
-            m = SLACK_P_TS_RE.match(segs[2])
-            if m:
-                params.append(("message", f"{m.group(1)}.{m.group(2)}"))
-        if "thread_ts" in qparams and qparams["thread_ts"] and SLACK_TS_RE.match(qparams["thread_ts"][0]):
-            params.append(("thread_ts", qparams["thread_ts"][0]))
-        return f"{scheme}://channel?{urllib.parse.urlencode(params)}"
-    return None
+    if len(segs) < 2:
+        return None
+    is_message = segs[0] == "archives" and SLACK_CHANNEL_RE.match(segs[1])
+    is_user = segs[0] == "team" and SLACK_USER_RE.match(segs[1])
+    is_file = segs[0] == "files" and len(segs) >= 3 and SLACK_FILE_RE.match(segs[2])
+    if not (is_message or is_user or is_file):
+        return None
+    # Slack's "Copy link" omits team=, so look the workspace up in the app's own state.
+    team = qparams["team"][0] if "team" in qparams else _slack_team_for_host(host)
+    if not SLACK_TEAM_RE.match(team):
+        return None
+    if is_user:
+        return f"{scheme}://user?{urllib.parse.urlencode([('team', team), ('id', segs[1])])}"
+    if is_file:
+        return f"{scheme}://file?{urllib.parse.urlencode([('team', team), ('id', segs[2])])}"
+    params = [("team", team), ("id", segs[1])]
+    if len(segs) >= 3:
+        m = SLACK_P_TS_RE.match(segs[2])
+        if m:
+            params.append(("message", f"{m.group(1)}.{m.group(2)}"))
+    if "thread_ts" in qparams and qparams["thread_ts"] and SLACK_TS_RE.match(qparams["thread_ts"][0]):
+        params.append(("thread_ts", qparams["thread_ts"][0]))
+    return f"{scheme}://channel?{urllib.parse.urlencode(params)}"
 
 
 def _convert_telegram(url, parsed, scheme):
@@ -1346,6 +1357,27 @@ def discover_native_apps(scheme_handlers):
 
 
 # --- Installed web apps (Omarchy `omarchy-launch-webapp` & Chromium `--app=`) ---
+
+
+# Other addresses for a web app's links, keyed by the host it is installed with.
+# Matched against the normalized host plus path, from the start.
+WEBAPP_ALIASES = {
+    "discord.com": re.compile(r"(?:discord\.gg|(?:ptb|canary)\.discord\.com|discordapp\.com)/"),
+    "maps.google.com": re.compile(
+        r"maps\.app\.goo\.gl/|goo\.gl/maps/"
+        r"|google\.(?:com|[a-z]{2}|com?\.[a-z]{2})/maps(?:/|\Z)"
+    ),
+    "open.spotify.com": re.compile(r"(?:play\.spotify\.com|spotify\.link)/"),
+    "x.com": re.compile(r"(?:(?:mobile\.)?twitter\.com|mobile\.x\.com)/"),
+    "youtube.com": re.compile(r"(?:youtu\.be|m\.youtube\.com)/"),
+}
+
+
+def _webapp_handles(app_host, url_host, path):
+    if url_host == app_host:
+        return True
+    alias = WEBAPP_ALIASES.get(app_host)
+    return bool(alias and alias.match(url_host + (path or "/")))
 
 
 def _parse_webapp_entry(entry):
@@ -1747,7 +1779,7 @@ def match_url(url, registry):
         label = app["label"]
         if label in seen or _is_disabled_for_url(label, url, registry):
             continue
-        if url_host != app["host"]:
+        if not _webapp_handles(app["host"], url_host, parsed.path):
             continue
         argv = [tok.replace("{url}", url) for tok in app["argv_template"]]
         matches.append({"label": label, "kind": "webapp", "target": url, "argv": argv})

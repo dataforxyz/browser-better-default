@@ -191,6 +191,18 @@ with tempfile.TemporaryDirectory() as slack_tmp:
             == "slack://channel?team=T0EXPLICIT&id=C0456EFGH&message=1650000000.123456",
             "slack prefers the link's own team=",
         )
+        for path, target in (
+            ("team/U0123ABCD", "slack://user?team=T0123ABCD&id=U0123ABCD"),
+            ("files/U0123ABCD/F0456EFGH/report.pdf", "slack://file?team=T0123ABCD&id=F0456EFGH"),
+            ("files/U0123ABCD", None),
+            ("team/settings", None),
+            ("admin/settings", None),
+            ("", None),
+        ):
+            check(
+                conv(bpapps._convert_slack, f"https://acme.slack.com/{path}", "slack") == target,
+                f"slack workspace path {path!r}",
+            )
         check(
             conv(bpapps._convert_slack, "https://unknown.slack.com/archives/C0456EFGH", "slack") is None,
             "slack skips workspaces that are not signed in",
@@ -946,6 +958,38 @@ check(
     and m_fiz[0]["argv"] == [chromium_bin, "--profile-directory=Profile 3", "--app=https://app.fizzy.do/board/99"],
     f"fizzy chromium --app= argv: got {m_fiz}",
 )
+
+# Verify web apps also get their short links and alternate addresses
+for app_host, urls in {
+    "maps.google.com": (
+        "https://maps.app.goo.gl/abc",
+        "https://goo.gl/maps/abc",
+        "https://www.google.com/maps",
+        "https://www.google.com/maps/place/Paris",
+        "https://www.google.com.mx/maps/place/Paris",
+        "https://www.google.co.uk/maps?q=x",
+    ),
+    "youtube.com": ("https://youtu.be/abc", "https://m.youtube.com/watch?v=1"),
+    "discord.com": ("https://discord.gg/abc", "https://ptb.discord.com/channels/1/2"),
+    "x.com": ("https://twitter.com/a/status/1", "https://mobile.twitter.com/a"),
+    "open.spotify.com": ("https://spotify.link/abc",),
+}.items():
+    alias_reg = dict(reg, native=[], custom_order=[], disabled_patterns={}, webapps=[
+        {"label": "App", "host": app_host, "argv_template": ["app", "{url}"]}
+    ])
+    for alias_url in urls:
+        got = bpapps.match_url(alias_url, alias_reg)
+        check([m["argv"] for m in got] == [["app", alias_url]], f"{app_host} app takes {alias_url}: got {got}")
+    for other in (
+        "https://www.google.com/search?q=maps",
+        "https://www.google.com/mapsfoo",
+        "https://google.com.evil.example/maps",
+        "https://music.youtube.com/watch?v=1",
+        "https://youtu.be.example/abc",
+        "https://cdn.discordapp.com/attachments/1",
+        "https://nottwitter.com/a",
+    ):
+        check(bpapps.match_url(other, alias_reg) == [], f"{app_host} app skips {other}")
 
 # Verify YouTube host isolation + disabled override
 check(bpapps.match_url("https://youtube.com/watch?v=1", reg) == [], "disabled YouTube webapp does not match")
