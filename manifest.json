@@ -6,8 +6,11 @@
   "author": "dataforxyz",
   "license": "MIT",
   "homepage": "https://github.com/dataforxyz/browser-better-default",
-  "description": "Choose which browser profile or app opens a link.",
-  "kinds": ["bar-widget", "panel"],
+  "description": "Choose which browser profile, desktop app, or web app opens each link, and set automatic URL routing rules.",
+  "kinds": [
+    "bar-widget",
+    "panel"
+  ],
   "activation": "on-demand",
   "keepLoaded": true,
   "entryPoints": {
@@ -18,5 +21,15 @@
     "displayName": "Browser Better Default",
     "defaultSection": "tray",
     "allowMultiple": false
-  }
+  },
+  "aliases": [
+    "default browser",
+    "browser picker",
+    "link router",
+    "open links",
+    "url handler",
+    "url router",
+    "browser profile",
+    "web app"
+  ]
 }
