@@ -1077,6 +1077,39 @@ def _convert_zoom(url, parsed, scheme):
     return f"{scheme}://zoom.us/{action}?{urllib.parse.urlencode(out_params)}"
 
 
+def slack_state_paths():
+    """Return where native and Flatpak Slack keep their signed-in workspaces."""
+    home = os.path.expanduser("~")
+    config = os.environ.get("XDG_CONFIG_HOME") or os.path.join(home, ".config")
+    return [
+        os.path.join(config, "Slack", "storage", "root-state.json"),
+        os.path.join(home, ".var", "app", "com.slack.Slack", "config", "Slack", "storage", "root-state.json"),
+    ]
+
+
+def _slack_team_for_host(host):
+    """Return the team ID of the signed-in Slack workspace at `host`, or ""."""
+    for path in slack_state_paths():
+        try:
+            with open(path, encoding="utf-8") as f:
+                state = json.load(f)
+        except (OSError, ValueError):
+            continue
+        workspaces = state.get("workspaces") if isinstance(state, dict) else None
+        if not isinstance(workspaces, dict):
+            continue
+        for workspace in workspaces.values():
+            if not isinstance(workspace, dict):
+                continue
+            team, link = workspace.get("id"), workspace.get("url")
+            if not isinstance(team, str) or not isinstance(link, str) or not SLACK_TEAM_RE.match(team):
+                continue
+            parsed = parse_http_url(link)
+            if parsed is not None and normalize_host(parsed.netloc) == host:
+                return team
+    return ""
+
+
 def _convert_slack(url, parsed, scheme):
     host = normalize_host(parsed.netloc)
     if host != "app.slack.com" and not host.endswith(".slack.com"):
@@ -1102,7 +1135,8 @@ def _convert_slack(url, parsed, scheme):
                     params.append(("message", f"{m.group(1)}.{m.group(2)}"))
         return f"{scheme}://channel?{urllib.parse.urlencode(params)}"
     if len(segs) >= 2 and segs[0] == "archives" and SLACK_CHANNEL_RE.match(segs[1]):
-        team = qparams["team"][0] if ("team" in qparams and qparams["team"]) else ""
+        # Slack's "Copy link" omits team=, so look the workspace up in the app's own state.
+        team = qparams["team"][0] if "team" in qparams else _slack_team_for_host(host)
         if not SLACK_TEAM_RE.match(team):
             return None
         params = [("team", team), ("id", segs[1])]

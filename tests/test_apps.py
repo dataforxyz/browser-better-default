@@ -164,10 +164,37 @@ check(
     == "slack://channel?team=T0123ABCD&id=C0456EFGH&message=1650000000.123456&thread_ts=1650000000.000100",
     "slack archives permalink with ts",
 )
-check(
-    conv(bpapps._convert_slack, "https://acme.slack.com/archives/C0456EFGH", "slack") is None,
-    "slack archives without team= is skipped",
-)
+with tempfile.TemporaryDirectory() as slack_tmp:
+    slack_state = os.path.join(slack_tmp, "root-state.json")
+    with patch.object(bpapps, "slack_state_paths", return_value=[slack_state]):
+        permalink = "https://acme.slack.com/archives/C0456EFGH/p1650000000123456"
+        check(
+            conv(bpapps._convert_slack, permalink, "slack") is None,
+            "slack archives without team= is skipped when Slack has no saved state",
+        )
+        for bad in ("{broken", "[]", '{"workspaces": []}', '{"workspaces": {"T1": null, "T2": {"id": 5}}}'):
+            with open(slack_state, "w", encoding="utf-8") as f:
+                f.write(bad)
+            check(conv(bpapps._convert_slack, permalink, "slack") is None, f"slack tolerates bad state {bad}")
+        with open(slack_state, "w", encoding="utf-8") as f:
+            f.write(
+                '{"workspaces": {"T0OTHER": {"id": "T0OTHER", "url": "https://other.slack.com/"},'
+                ' "T0123ABCD": {"id": "T0123ABCD", "url": "https://acme.slack.com/"}}}'
+            )
+        check(
+            conv(bpapps._convert_slack, permalink, "slack")
+            == "slack://channel?team=T0123ABCD&id=C0456EFGH&message=1650000000.123456",
+            "slack resolves the signed-in workspace",
+        )
+        check(
+            conv(bpapps._convert_slack, permalink + "?team=T0EXPLICIT", "slack")
+            == "slack://channel?team=T0EXPLICIT&id=C0456EFGH&message=1650000000.123456",
+            "slack prefers the link's own team=",
+        )
+        check(
+            conv(bpapps._convert_slack, "https://unknown.slack.com/archives/C0456EFGH", "slack") is None,
+            "slack skips workspaces that are not signed in",
+        )
 check(conv(bpapps._convert_slack, "https://slack.com/pricing", "slack") is None, "slack skips marketing")
 
 # Telegram
