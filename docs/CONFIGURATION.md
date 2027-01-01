@@ -127,6 +127,7 @@ Without any configuration, `browser-picker-apps` automatically discovers:
   - **Telegram** (`t.me/…` → `tg://…`)
   - **Discord** (`discord.com/channels/…`, `discord.gg/…` → `discord://…`)
   - **Linear**, **Notion**, **Figma**, **Microsoft Teams**, **Steam**, **Signal**, **Matrix** (`matrix.to`)
+  On Hyprland, a desktop app that is already open is brought forward, even from a hidden special workspace.
 - **Installed Omarchy / Chromium web apps** (`.desktop` entries launching `omarchy-launch-webapp <url> …` or Chromium-family `--app=<url>`), shown as `<Name> — Web App` only when a link matches that app's host. Google Maps, YouTube, Discord, X and Spotify web apps also match their short links and alternate addresses, such as `youtu.be` and `maps.app.goo.gl`. A rule in `rules.conf` only opens the addresses its own pattern covers. (Chromium `--app-id=` shortcuts do not store URLs in their `.desktop` files; add those in `apps.conf` if needed.)
 
 To inspect what is detected on your machine:
