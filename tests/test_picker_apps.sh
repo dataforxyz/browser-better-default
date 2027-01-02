@@ -265,7 +265,7 @@ export BROWSER_PICKER_MENU='cat >/dev/null; printf "%s\n" "unlisted target"'
 [ ! -s "$LOG" ]
 
 # A profile whose name matches an action remains a one-time choice.
-printf '%s\n' '⭐  Always open Zoom meetings in Zoom|||mock-browser -P "action-name"' >> "$XDG_CONFIG_HOME/browser-picker/browsers.conf"
+printf '%s\n' '⭐  Always open Zoom meetings in Zoom|||firefox -P "action-name"' >> "$XDG_CONFIG_HOME/browser-picker/browsers.conf"
 export BROWSER_PICKER_MENU="tee '$MENU_SEEN' >/dev/null; printf '%s\n' '⭐  Always open Zoom meetings in Zoom'"
 "$ROOT/bin/browser-picker" "https://us02web.zoom.us/j/123456789?pwd=test"
 grep -Fxq '⭐  Always open Zoom meetings in Zoom (rule)' "$MENU_SEEN"
