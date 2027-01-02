@@ -24,11 +24,12 @@ exit 0
 EOF
 chmod +x "$TMP/mockbin/notify-send"
 
-cat > "$TMP/mockbin/mock-browser" <<EOF
+cat > "$TMP/mockbin/firefox" <<EOF
 #!/usr/bin/env bash
 printf 'BROWSER:%s\n' "\$*" >> "$LOG"
 EOF
-chmod +x "$TMP/mockbin/mock-browser"
+chmod +x "$TMP/mockbin/firefox"
+ln -s "$TMP/mockbin/firefox" "$TMP/mockbin/chromium"
 
 cat > "$TMP/mockbin/mock-t3" <<EOF
 #!/usr/bin/env bash
@@ -59,8 +60,8 @@ Exec=omarchy-launch-webapp https://figma.com/ --profile-directory="Profile 3"
 EOF
 
 cat > "$XDG_CONFIG_HOME/browser-picker/browsers.conf" <<'EOF'
-Firefox — default|||mock-browser -P "default"
-Chromium — Work|||mock-browser --profile-directory="Default"
+Firefox — default|||firefox -P "default"
+Chromium — Work|||chromium --profile-directory="Default"
 EOF
 
 cat > "$XDG_CONFIG_HOME/browser-picker/rules.conf" <<'EOF'
@@ -164,7 +165,7 @@ EOF
 : > "$MENU_SEEN"
 export BROWSER_PICKER_MENU="tee '$MENU_SEEN' >/dev/null; printf 'Firefox — default  🕶 Private\n'"
 "$ROOT/bin/browser-picker" "https://app.t3.codes/threads/env-p/thread-p"
-wait_for_log "BROWSER:-P default --incognito https://app.t3.codes/threads/env-p/thread-p"
+wait_for_log "BROWSER:-P default --private-window https://app.t3.codes/threads/env-p/thread-p"
 if grep -Fq "T3:" "$LOG"; then
   echo "FAIL: private rule must not launch non-private local app" >&2
   cat "$LOG" >&2

@@ -51,8 +51,26 @@ pf 'floorp -P "Work"' '--private-window'
 pf 'microsoft-edge-stable' '--inprivate'
 pf 'opera' '--private'
 pf 'vivaldi --profile-directory="firefox"' '--incognito'
-for cmd in ardia 'ardia browse open --profile Work' /usr/bin/ardia qutebrowser; do
-  if private_flag "$cmd"; then echo "FAIL: private flag for $cmd"; fail=1; fi
+pf "'/usr/bin/firefox' -P \"Work\"" '--private-window'
+pf '"/opt/My Browsers/firefox" -P "Work"' '--private-window'
+pf '/opt/My\ Browsers/firefox -P "Work"' '--private-window'
+pf "flatpak run --branch=stable 'org.mozilla.firefox'" '--private-window'
+pf 'env MOZ_ENABLE_WAYLAND=1 "/usr/bin/firefox" -P "Work"' '--private-window'
+pf '"/usr/bin/google-chrome-stable" --profile-directory="Default"' '--incognito'
+pf 'flatpak run com.microsoft.Edge' '--inprivate'
+pf 'flatpak run com.opera.Opera' '--private'
+for cmd in \
+  ardia \
+  'ardia browse open --profile Work' \
+  /usr/bin/ardia \
+  qutebrowser \
+  'custom-wrapper --flag' \
+  '"/usr/bin/unknown-browser" --profile default' \
+  "'/usr/bin/firefox" \
+  'firefox; rm -rf /' \
+  'flatpak run --command=sh org.mozilla.firefox' \
+  ''; do
+  if private_flag "$cmd"; then echo "FAIL: private flag should fail closed for $cmd"; fail=1; fi
 done
 
 # Capture detached launches without starting a browser.

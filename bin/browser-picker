@@ -35,17 +35,135 @@ launch() {  # <command-string> <urls...> -> run detached
   eval "setsid -f $cmd \"\$@\"" >/dev/null 2>&1
 }
 
-private_flag() {  # command-string -> private/incognito flag for that browser family
-  local browser="${1#flatpak run }"
-  browser="${browser%% *}"
-  case "${browser##*/}" in
-    firefox*|zen-browser|zen|librewolf|waterfox|floorp|firedragon|icecat|org.mozilla.firefox|app.zen_browser.zen|io.gitlab.librewolf-community|net.waterfox.waterfox|one.ablaze.floorp)
+parse_command_tokens() {  # shell-like command-string -> PARSED_TOKENS (fails closed on quotes/metachars)
+  local s="$1" len=${#1} i=0 ch="" next="" tok="" mode="none" in_tok=0
+  PARSED_TOKENS=()
+  while (( i < len )); do
+    ch="${s:i:1}"
+    case "$mode" in
+      none)
+        case "$ch" in
+          ' '|$'\t'|$'\r'|$'\n')
+            if (( in_tok )); then
+              PARSED_TOKENS+=("$tok")
+              tok=""
+              in_tok=0
+            fi
+            ;;
+          "'") mode="single"; in_tok=1 ;;
+          '"') mode="double"; in_tok=1 ;;
+          '\')
+            (( i + 1 < len )) || return 1
+            (( i++ ))
+            tok+="${s:i:1}"
+            in_tok=1
+            ;;
+          ';'|'|'|'&'|'<'|'>'|'('|')'|'`'|'$')
+            return 1
+            ;;
+          *) tok+="$ch"; in_tok=1 ;;
+        esac
+        ;;
+      single)
+        if [ "$ch" = "'" ]; then
+          mode="none"
+        else
+          tok+="$ch"
+        fi
+        ;;
+      double)
+        if [ "$ch" = '"' ]; then
+          mode="none"
+        elif [ "$ch" = '\' ]; then
+          (( i + 1 < len )) || return 1
+          (( i++ ))
+          next="${s:i:1}"
+          case "$next" in
+            '"'|'\'|'$'|'`') tok+="$next" ;;
+            *) tok+="\\$next" ;;
+          esac
+        elif [ "$ch" = '$' ] || [ "$ch" = '`' ]; then
+          return 1
+        else
+          tok+="$ch"
+        fi
+        ;;
+    esac
+    (( i++ ))
+  done
+  [ "$mode" = "none" ] || return 1
+  if (( in_tok )); then
+    PARSED_TOKENS+=("$tok")
+  fi
+  (( ${#PARSED_TOKENS[@]} > 0 ))
+}
+
+private_flag() {  # command-string -> private/incognito flag for that browser family (fails closed)
+  local -a PARSED_TOKENS=()
+  parse_command_tokens "$1" || return 1
+
+  local idx=0 count=${#PARSED_TOKENS[@]} tok="" base="" target=""
+  while (( idx < count )) && [[ "${PARSED_TOKENS[$idx]}" =~ ^[A-Za-z_][A-Za-z0-9_]*= ]]; do
+    (( idx++ ))
+  done
+  (( idx < count )) || return 1
+
+  base="${PARSED_TOKENS[$idx]##*/}"
+  if [ "${base,,}" = "env" ]; then
+    (( idx++ ))
+    while (( idx < count )); do
+      tok="${PARSED_TOKENS[$idx]}"
+      case "$tok" in
+        --) (( idx++ )); break ;;
+        -i|--ignore-environment) (( idx++ )) ;;
+        -*) return 1 ;;
+        *=*)
+          if [[ "$tok" =~ ^[A-Za-z_][A-Za-z0-9_]*= ]]; then
+            (( idx++ ))
+          else
+            break
+          fi
+          ;;
+        *) break ;;
+      esac
+    done
+    (( idx < count )) || return 1
+    base="${PARSED_TOKENS[$idx]##*/}"
+  fi
+
+  target="${base,,}"
+  if [ "$target" = "flatpak" ]; then
+    (( idx + 1 < count )) || return 1
+    [ "${PARSED_TOKENS[$((idx + 1))]}" = "run" ] || return 1
+    idx=$((idx + 2))
+    while (( idx < count )); do
+      tok="${PARSED_TOKENS[$idx]}"
+      case "$tok" in
+        --) (( idx++ )); break ;;
+        --command|--command=*) return 1 ;;
+        --branch|--arch|--env|--filesystem|--socket|--share|--device|--talk-name|--own-name)
+          idx=$((idx + 2))
+          ;;
+        -*) (( idx++ )) ;;
+        *) break ;;
+      esac
+    done
+    (( idx < count )) || return 1
+    target="${PARSED_TOKENS[$idx]}"
+    target="${target,,}"
+  fi
+
+  case "$target" in
+    firefox|firefox-*|zen-browser|zen|librewolf|waterfox|floorp|firedragon|icecat|org.mozilla.firefox|app.zen_browser.zen|io.gitlab.librewolf-community|net.waterfox.waterfox|one.ablaze.floorp)
       printf -- '--private-window' ;;
-    microsoft-edge*|com.microsoft.Edge) printf -- '--inprivate' ;;
-    opera|opera-*|com.opera.Opera) printf -- '--private' ;;
-    ardia|epiphany|falkon|qutebrowser|midori|palemoon|seamonkey|mullvad-browser|nyxt|konqueror|min|otter-browser|angelfish|dillo|netsurf*|luakit|org.gnome.Epiphany|org.kde.falkon|org.qutebrowser.qutebrowser)
+    chromium|chromium-*|google-chrome|google-chrome-*|brave|brave-*|vivaldi|vivaldi-*|ungoogled-chromium|helium|helium-browser|thorium|thorium-browser|cromite|org.chromium.chromium|com.google.chrome|com.google.chrome.*|com.brave.browser|com.vivaldi.vivaldi|com.github.eloston.ungoogledchromium|io.github.ungoogled_software.ungoogled_chromium)
+      printf -- '--incognito' ;;
+    microsoft-edge|microsoft-edge-*|com.microsoft.edge)
+      printf -- '--inprivate' ;;
+    opera|opera-*|com.opera.opera)
+      printf -- '--private' ;;
+    *)
       return 1 ;;
-    *) printf -- '--incognito' ;;  # Chromium family and legacy custom commands
   esac
 }
 
