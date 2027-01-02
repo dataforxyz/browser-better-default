@@ -89,6 +89,22 @@ if ! (
   fail=1
 fi
 
+# Gecko --private-window only binds one URL, so multi-link private launches fail closed.
+if ! (
+  launched=()
+  launch() { launched+=("$*"); }
+  notify() { :; }
+  launch_private 'firefox -P "Work"' https://example.org/a
+  if launch_private 'firefox -P "Work"' https://example.org/a https://example.org/b; then exit 1; fi
+  launch_private 'chromium --profile-directory="Profile 3"' https://example.org/a https://example.org/b
+  [[ ${#launched[@]} == 2 &&
+     ${launched[0]} == 'firefox -P "Work" --private-window https://example.org/a' &&
+     ${launched[1]} == 'chromium --profile-directory="Profile 3" --incognito https://example.org/a https://example.org/b' ]]
+); then
+  echo "FAIL: Gecko multi-link private launch guard"
+  fail=1
+fi
+
 mp() { local got; got="$(menu_prompt "$1")"; [ "$got" = "$2" ] || { printf 'FAIL: menu_prompt %q -> %s (want %s)\n' "$1" "$got" "$2"; fail=1; }; }
 mp 'https://example.com/path?token=secret#frag' 'Open https://example.com/path in…'
 mp '' 'Open link in…'
